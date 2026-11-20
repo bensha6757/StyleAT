@@ -1,0 +1,54 @@
+"""Detect, align and crop faces for the face-recognition models (FaceX-Zoo ArcFace crop).
+
+    python scripts/crop_faces.py --images_root LFW --image_list data/lfw/images.txt \
+        --out_dir crops/lfw --size 112            # use --size 224 for SwinTransformer
+
+``image_list`` holds paths relative to ``images_root`` (``Person/Person_0001.jpg``), one per line.
+Images in which no face is found are listed in ``{out_dir}/failed.txt``.
+"""
+import argparse
+import os
+import sys
+
+import cv2
+from tqdm import tqdm
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from boundstyle.data import read_bgr  # noqa: E402
+from boundstyle.face_crop import LandmarkDetector, NumpyFaceCropper, FaceNotDetected  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--images_root', required=True)
+    ap.add_argument('--image_list', required=True)
+    ap.add_argument('--out_dir', required=True)
+    ap.add_argument('--size', type=int, default=112, choices=[112, 224])
+    ap.add_argument('--overwrite', action='store_true')
+    args = ap.parse_args()
+
+    detector = LandmarkDetector()
+    cropper = NumpyFaceCropper(args.size)
+    with open(args.image_list) as f:
+        names = [line.strip() for line in f if line.strip()]
+    failed = []
+    for name in tqdm(names):
+        out = os.path.join(args.out_dir, name)
+        if os.path.exists(out) and not args.overwrite:
+            continue
+        image = read_bgr(os.path.join(args.images_root, name))
+        try:
+            lms = detector(image, is_rgb=False)
+        except FaceNotDetected:
+            failed.append(name)
+            continue
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        cv2.imwrite(out, cropper(image, lms))
+    if failed:
+        with open(os.path.join(args.out_dir, 'failed.txt'), 'w') as f:
+            f.write('\n'.join(failed) + '\n')
+    print(f'cropped {len(names) - len(failed)} / {len(names)} images into {args.out_dir}')
+
+
+if __name__ == '__main__':
+    main()

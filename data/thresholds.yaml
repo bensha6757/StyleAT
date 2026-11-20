@@ -1,0 +1,12 @@
+# Cosine-similarity verification thresholds, calibrated on LFW's standard 6,000 pairs
+# (10 folds; threshold whose fold-averaged FPR is closest to the target).
+# Reproduce with: python scripts/calibrate_thresholds.py
+ResNet:          {0.01: 0.1628189,  0.001: 0.22003728}
+RepVGG:          {0.01: 0.14662088, 0.001: 0.21140972}
+SwinTransformer: {0.01: 0.1628617,  0.001: 0.24682528}
+LightCNN:        {0.01: 0.15786026, 0.001: 0.24168646}
+MobileFaceNet:   {0.01: 0.18546845, 0.001: 0.26754743}
+MagFace:         {0.01: 0.23263800144195557, 0.001: 0.3372041583061218}
+ArcFace:         {0.01: 0.25285887718200684, 0.001: 0.3474647104740143}
+StyleAT-ResNet:  {0.01: 0.21216048300266266, 0.001: 0.2907944619655609}
+StyleAT-RepVGG:  {0.01: 0.2088608741760254,  0.001: 0.31887179613113403}

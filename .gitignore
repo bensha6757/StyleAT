@@ -1,0 +1,20 @@
+__pycache__/
+*.pyc
+.idea/
+.vscode/
+*.egg-info/
+
+# large / local artefacts
+pretrained_models/
+checkpoints/
+generators/
+latents/
+work/
+results/
+crops/
+datasets/
+*.pt
+*.pth
+*.pkl
+!third_party/facexzoo_sdk/models/**/*.pkl
+*.dat

@@ -1,0 +1,73 @@
+"""Tune one StyleGAN3 generator (PTI) on all images of a data split.
+
+    python scripts/run_pti.py --aligned_dir work/aligned/lfw --latents_dir work/latents \
+        --run_name lfw_test --out_dir work/generators --steps 350
+
+The paper used 350 steps for the evaluation splits and 125 for the (much larger) training set.
+Images without an optimised latent are skipped.
+"""
+import argparse
+import glob
+import os
+import sys
+
+import torch
+from PIL import Image
+from torch.utils.data import DataLoader, Dataset
+from torchvision import transforms
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from boundstyle import paths  # noqa: E402
+from boundstyle.generator import load_sg3_generator, load_generator, maybe_parallel  # noqa: E402
+from boundstyle.inversion.pti import run_pti  # noqa: E402
+from boundstyle.latents import load_latent, latent_path  # noqa: E402
+
+
+class AlignedImages(Dataset):
+    def __init__(self, aligned_dir, latents_dir, steps):
+        files = sorted(glob.glob(os.path.join(aligned_dir, '*.jpeg')))
+        self.items = [(os.path.splitext(os.path.basename(f))[0], f) for f in files]
+        self.items = [(s, f) for s, f in self.items if os.path.exists(latent_path(latents_dir, s, steps))]
+        self.tf = transforms.Compose([transforms.ToTensor(), transforms.Normalize([0.5] * 3, [0.5] * 3)])
+
+    def __len__(self):
+        return len(self.items)
+
+    def __getitem__(self, i):
+        stem, path = self.items[i]
+        return stem, self.tf(Image.open(path).convert('RGB'))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--aligned_dir', required=True)
+    ap.add_argument('--latents_dir', required=True)
+    ap.add_argument('--run_name', required=True)
+    ap.add_argument('--out_dir', required=True)
+    ap.add_argument('--steps', type=int, default=350)
+    ap.add_argument('--latent_steps', type=int, default=505, help='which {N}_init_w.pt pivots to use')
+    ap.add_argument('--batch_size', type=int, default=3, help='per GPU')
+    ap.add_argument('--save_every', type=int, default=50)
+    ap.add_argument('--resume', default=None, help='generator checkpoint to continue from')
+    ap.add_argument('--resume_step', type=int, default=0)
+    ap.add_argument('--sg3_pkl', default=os.path.join(paths.REPO_ROOT, 'pretrained_models',
+                                                      'stylegan3-r-ffhq-1024x1024.pkl'))
+    ap.add_argument('--seed', type=int, default=None)
+    args = ap.parse_args()
+
+    if args.seed is not None:
+        torch.manual_seed(args.seed)
+    device = torch.device('cuda')
+    G = load_generator(args.resume, sg3_pkl=args.sg3_pkl) if args.resume else load_sg3_generator(args.sg3_pkl)
+    G = maybe_parallel(G.to(device))
+    ds = AlignedImages(args.aligned_dir, args.latents_dir, args.latent_steps)
+    print(f'{len(ds)} images')
+    bs = args.batch_size * max(1, torch.cuda.device_count())
+    loader = DataLoader(ds, batch_size=bs, shuffle=False, num_workers=4)
+    pivots = lambda names: torch.cat([load_latent(args.latents_dir, n, args.latent_steps) for n in names])
+    run_pti(G, loader, pivots, args.out_dir, args.run_name, steps=args.steps, start_step=args.resume_step,
+            save_every=args.save_every, device=device)
+
+
+if __name__ == '__main__':
+    main()
