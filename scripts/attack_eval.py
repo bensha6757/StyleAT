@@ -22,18 +22,17 @@ import sys
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from boundstyle import paths  # noqa: E402
-from boundstyle.attack import BoundStyleAttack, CropFailure  # noqa: E402
+from boundstyle.attack import BoundStyleAttack  # noqa: E402
 from boundstyle.data import PairsDataset  # noqa: E402
+from boundstyle.evaluation import robust_similarities  # noqa: E402
 from boundstyle.face_crop import LandmarkDetector, TorchFaceCropper  # noqa: E402
-from boundstyle.fr_models import BACKBONE_TYPES, input_size, load_fr_model, extract_features  # noqa: E402
+from boundstyle.fr_models import BACKBONE_TYPES, input_size, load_fr_model  # noqa: E402
 from boundstyle.generator import load_generator, maybe_parallel  # noqa: E402
-from boundstyle.latents import load_latent  # noqa: E402
 from boundstyle.metrics import load_thresholds  # noqa: E402
 
 FPRS = (0.01, 0.001)
@@ -46,27 +45,6 @@ def parse_eval_spec(spec):
     else:
         backbone = BACKBONE_TYPES[name]
     return name, backbone, weights
-
-
-def resize(x, size):
-    return x if x.shape[-1] == size else F.interpolate(x, size=(size, size), mode='bilinear', align_corners=False)
-
-
-def attack_batch(attack, latents_dir, img1, names1, keys):
-    """Attack a batch, dropping pairs whose generated face cannot be detected.
-
-    Returns (kept indices, adversarial images, excluded keys)."""
-    keep = list(range(len(names1)))
-    excluded = []
-    while keep:
-        try:
-            lat = torch.cat([load_latent(latents_dir, names1[i]) for i in keep]).to(attack.device)
-            adv, _ = attack(lat, img1[keep], [names1[i] for i in keep])
-            return keep, adv, excluded
-        except CropFailure as e:
-            excluded.append(keys[keep[e.index]])
-            keep.pop(e.index)
-    return [], None, excluded
 
 
 def main():
@@ -118,27 +96,14 @@ def main():
     bs = args.batch_size * max(1, torch.cuda.device_count())
     loader = DataLoader(PairsDataset(args.crops_root, args.pairs_file), batch_size=bs, shuffle=False,
                         num_workers=4)
-    sims = {name: [] for name in eval_models}
-    excluded_all = []
-    for img1, img2, keys, names1 in tqdm(loader):
-        img1, img2 = img1.to(device), img2.to(device)
-        if args.clean:
-            keep, adv = list(range(len(keys))), img1
-        else:
-            keep, adv, excluded = attack_batch(attack, args.latents_dir, img1, list(names1), list(keys))
-            excluded_all += excluded
-            if not keep:
-                continue
-            if args.save_images:
-                attack.save_last(os.path.join(args.out_dir, 'images'),
-                                 [keys[i].replace('.jpg', '.png') for i in keep])
-        with torch.no_grad():
-            for name, (model, bb) in eval_models.items():
-                s = input_size(bb)
-                f_adv = extract_features(model, resize(adv, s))
-                f_ref = extract_features(model, resize(img2[keep], s))
-                for i, v in zip(keep, F.cosine_similarity(f_adv, f_ref).tolist()):
-                    sims[name].append((keys[i].replace('.jpg', ''), v))
+    save = None
+    if args.save_images:
+        save = lambda atk, kept: atk.save_last(os.path.join(args.out_dir, 'images'),
+                                               [k.replace('.jpg', '.png') for k in kept])
+    sims, excluded_all = robust_similarities(
+        attack, tqdm(loader), args.latents_dir,
+        {name: (model, input_size(bb)) for name, (model, bb) in eval_models.items()},
+        device=device, on_batch=save)
 
     rows = []
     for name, lst in sims.items():

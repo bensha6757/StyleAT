@@ -21,34 +21,39 @@ from boundstyle import paths  # noqa: E402
 from boundstyle.generator import load_sg3_generator, maybe_parallel  # noqa: E402
 from boundstyle.inversion.alignment import align_face  # noqa: E402
 from boundstyle.inversion.projector import project, load_vgg16  # noqa: E402
-from boundstyle.latents import latent_path, save_latent, image_stem  # noqa: E402
+from boundstyle.latents import latent_path, save_latent, latent_key  # noqa: E402
 from torchvision import transforms  # noqa: E402
 
 _TO_TENSOR = transforms.Compose([transforms.ToTensor(), transforms.Normalize([0.5] * 3, [0.5] * 3)])
 
 
-def align_all(images_root, names, aligned_dir, predictor_path):
-    """Align raw images to 1024x1024 FFHQ crops; returns the stems that were aligned."""
+def flat_name(key):
+    """Latent key -> flat file name used for aligned images and e4e latents (``id/img`` -> ``id#img``)."""
+    return key.replace('/', '#')
+
+
+def align_all(images_root, names, aligned_dir, predictor_path, keep_subdirs):
+    """Align raw images to 1024x1024 FFHQ crops; returns the latent keys of the aligned images."""
     predictor = dlib.shape_predictor(predictor_path)
     os.makedirs(aligned_dir, exist_ok=True)
     ok = []
     for name in tqdm(names, desc='align'):
-        stem = image_stem(name)
-        out = os.path.join(aligned_dir, f'{stem}.jpeg')
+        key = latent_key(name, keep_subdirs)
+        out = os.path.join(aligned_dir, f'{flat_name(key)}.jpeg')
         if not os.path.exists(out):
             try:
                 align_face(filepath=os.path.join(images_root, name), predictor=predictor, output_size=1024,
-                           image_name=stem).save(out)
+                           image_name=flat_name(key)).save(out)
             except Exception as e:  # no face found by dlib
                 print(f'alignment failed for {name}: {e}')
                 continue
-        ok.append(stem)
+        ok.append(key)
     return ok
 
 
 def load_aligned(aligned_dir, stem):
     """[3, 1024, 1024] tensor in [0, 255] (via the [-1, 1] normalisation used by PTI)."""
-    x = _TO_TENSOR(Image.open(os.path.join(aligned_dir, f'{stem}.jpeg')).convert('RGB'))
+    x = _TO_TENSOR(Image.open(os.path.join(aligned_dir, f'{flat_name(stem)}.jpeg')).convert('RGB'))
     return (x + 1) / 2 * 255
 
 
@@ -56,7 +61,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--images_root', required=True, help='raw images root (Person/Person_0001.jpg)')
     ap.add_argument('--image_list', required=True, help='image paths relative to images_root, one per line')
-    ap.add_argument('--e4e_dir', required=True, help='ReStyle-e4e latents ({stem}.pt), see sg3_tool.py encode')
+    ap.add_argument('--e4e_dir', required=True, help='ReStyle-e4e latents ({name}.pt), see sg3_tool.py encode')
+    ap.add_argument('--keep_subdirs', action='store_true',
+                    help='key latents by relative path (id/img) instead of file stem; needed when file names '
+                         'repeat across identities (MS-Celeb-1M). Aligned images and e4e latents are then '
+                         'expected under flat names id#img.')
     ap.add_argument('--aligned_dir', required=True, help='cache for 1024px dlib-aligned images')
     ap.add_argument('--out_dir', required=True, help='where {stem}/{steps}_init_w.pt are written')
     ap.add_argument('--sg3_pkl', default=os.path.join(paths.REPO_ROOT, 'pretrained_models',
@@ -71,10 +80,10 @@ def main():
     if args.seed is not None:
         torch.manual_seed(args.seed)
     with open(args.image_list) as f:
-        names = [line.strip() for line in f if line.strip()]
-    stems = align_all(args.images_root, names, args.aligned_dir, args.dlib_predictor)
-    todo = [s for s in stems if not os.path.exists(latent_path(args.out_dir, s, args.steps))
-            and os.path.exists(os.path.join(args.e4e_dir, f'{s}.pt'))]
+        names = [line.split()[0] for line in f if line.strip()]  # first column (a label may follow)
+    keys = align_all(args.images_root, names, args.aligned_dir, args.dlib_predictor, args.keep_subdirs)
+    todo = [k for k in keys if not os.path.exists(latent_path(args.out_dir, k, args.steps))
+            and os.path.exists(os.path.join(args.e4e_dir, f'{flat_name(k)}.pt'))]
     print(f'{len(todo)} images to invert')
 
     device = torch.device('cuda')
@@ -86,7 +95,7 @@ def main():
     for i in tqdm(range(0, len(todo), bs), desc='project'):
         batch = todo[i:i + bs]
         targets = torch.stack([load_aligned(args.aligned_dir, s) for s in batch])
-        init_ws = torch.stack([torch.load(os.path.join(args.e4e_dir, f'{s}.pt'), map_location='cpu')
+        init_ws = torch.stack([torch.load(os.path.join(args.e4e_dir, f'{flat_name(s)}.pt'), map_location='cpu')
                                for s in batch]).to(device)
         ws = project(G, targets, vgg16, device=device, num_steps=args.steps, initial_ws=init_ws)
         for s, w in zip(batch, ws):

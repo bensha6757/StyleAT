@@ -4,8 +4,8 @@ Official code for **"StyleAT: Defending Face Recognition Against Semantic Attack
 
 * **BoundStyle**: a tunable semantic attack on face recognition (FR). It edits a face by perturbing its
   inverted StyleGAN3 latent within an L2 ball of radius β, using gradients from the FR model.
-* **StyleAT**: adversarial training of FR backbones with fast BoundStyle edits, plus pixel-space PGD on top
-  of the edited images. *(Training code: see [StyleAT](#styleat-adversarial-training).)*
+* **StyleAT**: adversarial training of FR backbones against fast BoundStyle edits and pixel-space PGD
+  (see [§4](#4-styleat-adversarial-training)).
 
 <p align="center"><i>x → invert (e4e + optimisation) → PTI-tuned G → G(l + δ), ‖δ‖₂ ≤ β → crop → F</i></p>
 
@@ -49,7 +49,7 @@ ResNet-152 (IR-SE), RepVGG-B1, Swin Transformer, LightCNN, MobileFaceNet, and Mo
 | Artefact | Description |
 |---|---|
 | `styleat_resnet.pt`, `styleat_repvgg.pt` | StyleAT adversarially trained ResNet / RepVGG |
-| `generators/{lfw_test,lfw_val,vggface_test,msceleb_train}.pt` | PTI-tuned StyleGAN3 generators, one per split |
+| `generators/{lfw_test,vggface_test,lfw_val,msceleb_train}.pt` | PTI-tuned StyleGAN3 generators: evaluation splits, and the validation and training splits for StyleAT |
 | `latents/{lfw,vggface}/` | optimised W+ pivots for the evaluation images |
 
 With these you can run the attack right away and skip steps 3.2–3.4 below.
@@ -120,9 +120,56 @@ python scripts/attack_eval.py --target ResNet --target_weights models/Resnet152-
 
 The attack starts from a random point in the β-ball, so separate runs give slightly different numbers. Pass `--seed` to make a run repeatable.
 
-## StyleAT (adversarial training)
+## 4. StyleAT (adversarial training)
 
-*Training code and configs for StyleAT are being added to this repository.*
+StyleAT fine-tunes a pre-trained FaceX-Zoo backbone on positive pairs (x, x⁺) from MS-Celeb-1M-v1c with three
+triplet losses (cosine distance, margin 2.5, batch-hardest negatives):
+
+| term | anchor | weight (ResNet / RepVGG) |
+|---|---|---|
+| L_Cln | clean x | 0.35 / 0.1 |
+| L_AdvSem | BoundStyle(x): T=3, β=α=3, against the model being trained | 0.45 / 0.8 |
+| L_AdvPix | L∞ PGD on x: 2 steps, ε=0.0941 in (x−127.5)/128 units (≈12/255), step ε/2 | 0.2 / 0.1 |
+
+### 4.1 Training data
+`data/msceleb/train_list.txt` lists the 52,269 identities (two images each) used for training, with paths relative to
+FaceX-Zoo's 112 px MS-Celeb-1M-v1c crops. Every anchor image needs a latent, and the training split needs its own PTI generator.
+File names repeat across identities in MS-Celeb, so latents are stored per identity (`--keep_subdirs`):
+```bash
+python scripts/flatten_images.py --images_root datasets/msceleb/raw --image_list data/msceleb/train_list.txt --out_dir work/msceleb_flat
+python scripts/sg3_tool.py align --mode align --root_path work/msceleb_flat --paths_filepath work/msceleb_flat/list.txt
+python scripts/sg3_tool.py encode --data_path work/msceleb_flat_aligned_sg3 --output_path work/e4e/msceleb \
+    --checkpoint_path pretrained_models/restyle_e4e_ffhq.pt --paths_filepath work/msceleb_flat/list.txt \
+    --test_batch_size 16 --n_iters_per_batch 3 --save_images False --save_latents_separately True --use_landmarks_transform False
+python scripts/optimize_latents.py --images_root datasets/msceleb/raw --image_list data/msceleb/train_list.txt --keep_subdirs \
+    --e4e_dir work/e4e/msceleb --aligned_dir work/aligned/msceleb --out_dir work/latents/msceleb --steps 150
+python scripts/run_pti.py --aligned_dir work/aligned/msceleb --latents_dir work/latents/msceleb --latent_steps 150 \
+    --run_name msceleb_train --out_dir work/generators --steps 125
+```
+For the training split this is a one-off cost of roughly 9 GPU-days (inversion and PTI). The released
+`generators/msceleb_train.pt` covers PTI, but the per-image latents still have to be computed.
+
+Half-epoch validation attacks held-out LFW pairs (`data/lfw/val_pairs.txt`, identities disjoint from the test pairs) using the
+`lfw_val` generator and LFW latents (the same pipeline as §3, applied to the validation images).
+
+### 4.2 Training
+```bash
+python scripts/train_styleat.py --config configs/styleat_resnet.yaml
+python scripts/train_styleat.py --config configs/styleat_repvgg.yaml
+```
+Edit the paths in the config or override them, e.g. `--set train_crops=/data/msceleb/112 out_dir=runs/r1`. The paper ran
+8 epochs on 8 GPUs with 4 pairs per GPU, about 4 days per backbone. Each run writes `Epoch_{e}.pt`, plus `last_checkpoint.pt`
+before every half-epoch validation and `best_checkpoint_lfw.pt` whenever validation robust accuracy improves. The released ResNet
+model is `last_checkpoint.pt` and the released RepVGG model is `best_checkpoint_lfw.pt`. Use `--no_validation` to skip validation
+(it attacks 462 pairs with T=30 every half epoch).
+
+Implementation details that matter for reproducing the released models:
+* All forward passes use the model in `eval()` mode, so BatchNorm statistics and dropout are frozen and only the weights are trained.
+* The PGD ball is centred on the clean anchor x.
+* A batch is skipped if a BoundStyle-generated face cannot be detected.
+
+To evaluate a newly trained model, first calibrate its thresholds (`scripts/calibrate_thresholds.py`), add them to
+`data/thresholds.yaml` under a new name, then run `scripts/attack_eval.py --target <name> --target_backbone <type> ...`.
 
 ## Citation
 ```bibtex

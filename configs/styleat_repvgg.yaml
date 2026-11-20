@@ -1,0 +1,37 @@
+# StyleAT for RepVGG-B1, as used for the released checkpoint `styleat_repvgg.pt`
+# (= best_checkpoint_lfw.pt of this run: best LFW robust accuracy at a half-epoch validation).
+backbone: RepVGG
+init_weights: models/RepVGG_B1/RepVGG_B1.pt             # FaceX-Zoo checkpoint
+out_dir: runs/styleat_repvgg
+
+# --- training data (MS-Celeb-1M-v1c, FaceX-Zoo crops) -------------------------------------
+train_crops: datasets/msceleb/112                         # <root>/<identity>/<image>.jpg, 112x112
+train_list: data/msceleb/train_list.txt                   # "<identity>/<image>.jpg <label>", 2 images/identity
+train_latents: work/latents/msceleb                       # <root>/<identity>/<image>/<file>
+train_latent_files: [150_init_w.pt, 505.pt, 505_init_w.pt, 0.pt]   # tried in order
+train_generator: generators/msceleb_train.pt              # PTI generator of the training split
+sg3_pkl: pretrained_models/stylegan3-r-ffhq-1024x1024.pkl
+
+# --- optimisation ----------------------------------------------------------------------------
+epochs: 8
+anneal_epochs: 3            # cosine annealing length (then constant at 0.1 * lr)
+warmup_steps: 0
+batch_size_per_gpu: 4       # the paper used 8 GPUs -> 32 pairs per step
+lr: 0.001
+momentum: 0.9
+weight_decay: 0.0001
+triplet_margin: 2.5
+
+loss_weights: {clean: 0.1, sem: 0.8, pix: 0.1}
+attack: {beta: 3.0, alpha: 3.0, steps: 3}   # BoundStyle inside training (T=3)
+pgd: {eps: 0.0941, steps: 2}                # L-inf, in (x-127.5)/128 units (~12/255), step eps/2
+
+# --- half-epoch validation (selects best_checkpoint_lfw.pt) -----------------------------------
+validation:
+  lfw_pairs: datasets/lfw/pairs.txt         # LFW's 6,000 pairs: threshold calibration (FPR 0.01)
+  lfw_crops: crops/lfw/112
+  pairs_file: data/lfw/val_pairs.txt        # held-out positive pairs attacked with BoundStyle
+  crops: crops/lfw/112
+  latents: work/latents/lfw
+  generator: generators/lfw_val.pt
+  attack_steps: 30

@@ -26,8 +26,9 @@ from boundstyle.latents import load_latent, latent_path  # noqa: E402
 class AlignedImages(Dataset):
     def __init__(self, aligned_dir, latents_dir, steps):
         files = sorted(glob.glob(os.path.join(aligned_dir, '*.jpeg')))
-        self.items = [(os.path.splitext(os.path.basename(f))[0], f) for f in files]
-        self.items = [(s, f) for s, f in self.items if os.path.exists(latent_path(latents_dir, s, steps))]
+        # aligned images are named by their latent key, with '/' flattened to '#' (see optimize_latents.py)
+        self.items = [(os.path.splitext(os.path.basename(f))[0].replace('#', '/'), f) for f in files]
+        self.items = [(k, f) for k, f in self.items if os.path.exists(latent_path(latents_dir, k, steps))]
         self.tf = transforms.Compose([transforms.ToTensor(), transforms.Normalize([0.5] * 3, [0.5] * 3)])
 
     def __len__(self):
@@ -64,7 +65,8 @@ def main():
     print(f'{len(ds)} images')
     bs = args.batch_size * max(1, torch.cuda.device_count())
     loader = DataLoader(ds, batch_size=bs, shuffle=False, num_workers=4)
-    pivots = lambda names: torch.cat([load_latent(args.latents_dir, n, args.latent_steps) for n in names])
+    pivots = lambda names: torch.cat([load_latent(args.latents_dir, n, args.latent_steps, keep_subdirs='/' in n)
+                                     for n in names])
     run_pti(G, loader, pivots, args.out_dir, args.run_name, steps=args.steps, start_step=args.resume_step,
             save_every=args.save_every, device=device)
 

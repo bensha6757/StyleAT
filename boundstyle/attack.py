@@ -122,7 +122,7 @@ class BoundStyleAttack:
         with torch.no_grad():
             crops = self.render_and_crop(latents + delta, names)
         crops_u8 = crops.permute(0, 2, 3, 1).to(torch.uint8).cpu().numpy()  # RGB
-        adv = torch.stack([to_fr_tensor(cv2.cvtColor(c, cv2.COLOR_RGB2BGR)) for c in crops_u8])
+        adv = torch.stack([to_fr_tensor(cv2.cvtColor(c, cv2.COLOR_RGB2BGR)) for c in crops_u8]).to(self.device)
         self.last_crops_rgb = crops_u8
         return adv, delta.detach()
 

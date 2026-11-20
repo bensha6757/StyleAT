@@ -1,0 +1,98 @@
+"""Shared evaluation helpers: threshold calibration on LFW and robust accuracy under BoundStyle."""
+import os
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+from torch.utils.data import DataLoader, Dataset
+
+from boundstyle.attack import CropFailure
+from boundstyle.data import parse_lfw_pairs, read_bgr, fr_transform
+from boundstyle.fr_models import extract_features
+from boundstyle.latents import load_latent
+from boundstyle.metrics import threshold_at_fpr
+
+
+class _Images(Dataset):
+    def __init__(self, root, names):
+        self.root, self.names = root, names
+
+    def __len__(self):
+        return len(self.names)
+
+    def __getitem__(self, i):
+        return fr_transform(read_bgr(os.path.join(self.root, self.names[i])))
+
+
+@torch.no_grad()
+def calibrate_thresholds(model, pairs_file, crops_root, fpr_targets=(0.01, 0.001), batch_size=256, device='cuda'):
+    """Thresholds at the given FPRs on LFW's 6,000 pairs (10 folds of 600)."""
+    pairs = parse_lfw_pairs(pairs_file)
+    names = sorted({n for p in pairs for n in p[:2]})
+    feats = {}
+    loader = DataLoader(_Images(crops_root, names), batch_size=batch_size, num_workers=4)
+    i = 0
+    for batch in loader:
+        for f in extract_features(model, batch.to(device)).cpu().numpy():
+            feats[names[i]] = f
+            i += 1
+    scores = [float(feats[a] @ feats[b]) for a, b, _ in pairs]
+    labels = [y for _, _, y in pairs]
+    folds = [k // 600 for k in range(len(pairs))]
+    return threshold_at_fpr(scores, labels, folds, fpr_targets=fpr_targets)
+
+
+def attack_batch(attack, load_latent_fn, images1, names1, keys):
+    """Attack a batch, dropping pairs whose generated face cannot be detected.
+
+    ``load_latent_fn(image_name)`` returns the [1, 16, 512] latent of an image.
+    Returns (kept indices, adversarial images or None, excluded keys)."""
+    keep = list(range(len(names1)))
+    excluded = []
+    while keep:
+        try:
+            lat = torch.cat([load_latent_fn(names1[i]) for i in keep]).to(attack.device)
+            adv, _ = attack(lat, images1[keep], [names1[i] for i in keep])
+            return keep, adv, excluded
+        except CropFailure as e:
+            excluded.append(keys[keep[e.index]])
+            keep.pop(e.index)
+    return [], None, excluded
+
+
+def resize(x, size):
+    return x if x.shape[-1] == size else F.interpolate(x, size=(size, size), mode='bilinear', align_corners=False)
+
+
+def robust_similarities(attack, loader, latents_dir, eval_models, device='cuda', on_batch=None):
+    """Attack every positive pair in ``loader`` (a :class:`boundstyle.data.PairsDataset` loader).
+
+    ``eval_models`` maps name -> (model, input_size).  ``attack=None`` gives clean similarities.
+    Returns ({name: [(key, cosine)]}, excluded keys).
+    """
+    sims = {name: [] for name in eval_models}
+    excluded_all = []
+    for img1, img2, keys, names1 in loader:
+        img1, img2 = img1.to(device), img2.to(device)
+        if attack is None:
+            keep, adv = list(range(len(keys))), img1
+        else:
+            keep, adv, excluded = attack_batch(attack, lambda n: load_latent(latents_dir, n), img1,
+                                               list(names1), list(keys))
+            excluded_all += excluded
+            if not keep:
+                continue
+            if on_batch is not None:
+                on_batch(attack, [keys[i] for i in keep])
+        with torch.no_grad():
+            for name, (model, size) in eval_models.items():
+                f_adv = extract_features(model, resize(adv, size))
+                f_ref = extract_features(model, resize(img2[keep], size))
+                for i, v in zip(keep, F.cosine_similarity(f_adv, f_ref).tolist()):
+                    sims[name].append((keys[i].replace('.jpg', ''), v))
+    return sims, excluded_all
+
+
+def accuracy_at(sims, threshold):
+    values = np.array([v for _, v in sims])
+    return 100.0 * float((values >= threshold).mean()) if len(values) else float('nan'), len(values)
