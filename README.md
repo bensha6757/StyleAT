@@ -164,7 +164,6 @@ model is `last_checkpoint.pt` and the released RepVGG model is `best_checkpoint_
 (it attacks 462 pairs with T=30 every half epoch).
 
 Implementation details that matter for reproducing the released models:
-* All forward passes use the model in `eval()` mode, so BatchNorm statistics and dropout are frozen and only the weights are trained.
 * The PGD ball is centred on the clean anchor x.
 * A batch is skipped if a BoundStyle-generated face cannot be detected.
 
