@@ -14,7 +14,7 @@ def _torch_load(path, **kw):
 
 
 def _unwrap(G):
-    if isinstance(G.synthesis, torch.nn.DataParallel):
+    while isinstance(G.synthesis, torch.nn.DataParallel):
         G.synthesis = G.synthesis.module
     return G
 

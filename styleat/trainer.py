@@ -24,7 +24,7 @@ from torch.utils.data import DataLoader
 
 from boundstyle.attack import BoundStyleAttack, CropFailure
 from boundstyle.data import PairsDataset
-from boundstyle.evaluation import calibrate_thresholds, robust_similarities, accuracy_at
+from boundstyle.evaluation import calibrate_thresholds, robust_similarities, accuracy_at, EVAL_LATENT_FILES
 from boundstyle.face_crop import LandmarkDetector, TorchFaceCropper
 from boundstyle.fr_models import load_fr_model, input_size
 from boundstyle.generator import load_generator, maybe_parallel
@@ -59,9 +59,11 @@ class StyleATTrainer:
         n_gpu = max(1, torch.cuda.device_count())
         self.batch_size = cfg['batch_size_per_gpu'] * n_gpu
         self.train_set = TrainPairs(cfg['train_crops'], cfg['train_list'], batch_size=self.batch_size)
-        self.loader = DataLoader(self.train_set, self.batch_size, shuffle=True, num_workers=cfg.get('workers', 8),
-                                 pin_memory=True, persistent_workers=True, prefetch_factor=4)
-        self.accum = cfg.get('grad_accumulation', 1)
+        workers = cfg.get('workers', 8)
+        extra = dict(persistent_workers=True, prefetch_factor=4) if workers > 0 else {}
+        self.loader = DataLoader(self.train_set, self.batch_size, shuffle=True, num_workers=workers,
+                                 pin_memory=True, **extra)
+        self.accum = cfg.get('grad_accumulation') or 1
 
         params = [p for p in self.model.parameters() if p.requires_grad]
         self.optimizer = torch.optim.SGD(params, lr=cfg['lr'], momentum=cfg['momentum'],
@@ -102,7 +104,8 @@ class StyleATTrainer:
         val_attack, val_loader = self.val
         size = input_size(self.cfg['backbone'])
         sims, excluded = robust_similarities(val_attack, val_loader, v['latents'],
-                                             {'model': (self.model, size)}, device=self.device)
+                                             {'model': (self.model, size)}, device=self.device,
+                                             latent_files=EVAL_LATENT_FILES)
         acc, n = accuracy_at(sims['model'], th[0]['threshold'])
         print(f'[val] robust accuracy @FPR {th[0]["fpr_threshold"]}: {acc:.2f}% on {n} pairs '
               f'({len(excluded)} excluded); thresholds {th[0]["threshold"]:.4f} / {th[1]["threshold"]:.4f}')
@@ -113,7 +116,7 @@ class StyleATTrainer:
         cfg, lam = self.cfg, self.cfg['loss_weights']
         try:
             adv, _ = self.train_attack(self.latents(names), img1, names)
-        except CropFailure as e:
+        except (CropFailure, FileNotFoundError) as e:  # undetectable generated face, or missing latent
             print(f'skipping batch: {e}')
             return None
         self.model.eval()  # frozen BatchNorm / dropout (see module docstring)
@@ -136,13 +139,29 @@ class StyleATTrainer:
                 'loss_pix': loss_pix.item(), 'robust_acc': 100.0 * rob / n, 'benign_acc': 100.0 * ben / n}
 
     # ---------------------------------------------------------------- loop
+    def resume(self, checkpoint_path):
+        """Continue from a checkpoint written by this trainer (``last_checkpoint.pt`` / ``Epoch_{e}.pt``):
+        weights and optimizer state are restored and training restarts at the next epoch, with the learning
+        rate schedule fast-forwarded accordingly.  Returns the epoch to start from."""
+        ck = torch.load(checkpoint_path, map_location='cpu')
+        self.model.module.load_state_dict(ck['state_dict'])
+        self.optimizer.load_state_dict(ck['optimizer'])
+        start = ck['epoch'] + 1
+        for _ in range(start * (len(self.loader) // self.accum)):
+            self.scheduler.step()
+        best = os.path.join(self.cfg['out_dir'], 'best_checkpoint_lfw.pt')
+        if os.path.isfile(best):
+            self.best = torch.load(best, map_location='cpu').get('best_val_accuracy', 0.0)
+        print(f'resumed from {checkpoint_path}: starting at epoch {start}, best val accuracy {self.best:.2f}')
+        return start
+
     def fit(self, start_epoch=0):
         cfg = self.cfg
         eval_every = max(1, len(self.loader) // (2 * self.accum))
         log = open(self.log_path, 'a', newline='')
         writer = None
-        self.optimizer.zero_grad()
         for epoch in range(start_epoch, cfg['epochs']):
+            self.optimizer.zero_grad()
             t0 = time.time()
             for it, (img1, img2, names, labels) in enumerate(self.loader):
                 if self.val is not None and it % eval_every == 0:

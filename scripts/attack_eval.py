@@ -71,9 +71,6 @@ def main():
     ap.add_argument('--seed', type=int, default=None)
     args = ap.parse_args()
 
-    if args.seed is not None:
-        torch.manual_seed(args.seed)
-        np.random.seed(args.seed)
     os.makedirs(args.out_dir, exist_ok=True)
     device = torch.device('cuda:0')
     thresholds = load_thresholds(args.thresholds)
@@ -100,6 +97,9 @@ def main():
     if args.save_images:
         save = lambda atk, kept: atk.save_last(os.path.join(args.out_dir, 'images'),
                                                [k.replace('.jpg', '.png') for k in kept])
+    if args.seed is not None:  # seeded after model construction, so --eval models don't shift the RNG
+        torch.manual_seed(args.seed)
+        np.random.seed(args.seed)
     sims, excluded_all = robust_similarities(
         attack, tqdm(loader), args.latents_dir,
         {name: (model, input_size(bb)) for name, (model, bb) in eval_models.items()},

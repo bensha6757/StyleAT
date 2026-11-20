@@ -44,15 +44,26 @@ export NVCC_PREPEND_FLAGS="-ccbin $PWD/gcc11/bin/x86_64-conda-linux-gnu-g++"
 Face-recognition backbones come from the [FaceX-Zoo model zoo](https://github.com/JDAI-CV/FaceX-Zoo):
 ResNet-152 (IR-SE), RepVGG-B1, Swin Transformer, LightCNN, MobileFaceNet, and MobileFaceNet with ArcFace and MagFace heads.
 
-### Released artefacts (Zenodo: *link coming*)
+### Released artefacts (Zenodo: *DOI coming*)
 
-| Artefact | Description |
-|---|---|
-| `styleat_resnet.pt`, `styleat_repvgg.pt` | StyleAT adversarially trained ResNet / RepVGG |
-| `generators/{lfw_test,vggface_test,lfw_val,msceleb_train}.pt` | PTI-tuned StyleGAN3 generators: evaluation splits, and the validation and training splits for StyleAT |
-| `latents/{lfw,vggface}/` | optimised W+ pivots for the evaluation images |
+Download them into `release/` (and extract the latent archives there):
 
-With these you can run the attack right away and skip steps 3.2–3.4 below.
+| File | Size | Description |
+|---|---|---|
+| `checkpoints/styleat_resnet.pt` | 272 MB | StyleAT ResNet-152 (IR-SE) |
+| `checkpoints/styleat_repvgg.pt` | 408 MB | StyleAT RepVGG-B1 |
+| `generators/lfw_test.pt`, `generators/vggface_test.pt` | 58 MB each | PTI-tuned StyleGAN3 for the evaluation images |
+| `generators/lfw_val.pt`, `generators/msceleb_train.pt` | 58 MB each | PTI-tuned StyleGAN3 for StyleAT's validation and training images |
+| `latents_lfw.tar.gz`, `latents_vggface.tar.gz` | 19 MB, 5 MB | optimised W+ latents of the attacked LFW (test + validation) and VGG-Face images |
+
+The generators are stored as weights only; `--sg3_pkl` (NVIDIA's `stylegan3-r-ffhq-1024x1024.pkl`) supplies the architecture.
+With these files, only face cropping (§3.1) is needed before attacking (§3.5):
+```bash
+tar -xzf release/latents_lfw.tar.gz -C release
+python scripts/attack_eval.py --target StyleAT-RepVGG --target_backbone RepVGG --target_weights release/checkpoints/styleat_repvgg.pt \
+    --pairs_file data/lfw/test_pairs.txt --crops_root crops/lfw/112 --latents_dir release/latents/lfw \
+    --generator release/generators/lfw_test.pt --beta 1.0 --out_dir results/lfw/StyleAT-RepVGG/beta_1_0
+```
 
 ### Datasets
 * **LFW**: <http://vis-www.cs.umass.edu/lfw/> (raw images and `pairs.txt`, used to calibrate thresholds).
@@ -115,6 +126,7 @@ python scripts/attack_eval.py --target ResNet --target_weights models/Resnet152-
   `data/thresholds.yaml` (calibrated on LFW `pairs.txt`; reproduce with `scripts/calibrate_thresholds.py`).
 * For a StyleAT model, pass `--target StyleAT-ResNet --target_backbone ResNet --target_weights styleat_resnet.pt`.
 * To measure transfer to other models, add `--eval SwinTransformer=models/swin.pt ...`. Use `--clean` for clean accuracy.
+  The paper's clean accuracies use the 112 px crops for every model; for SwinTransformer they are upsampled to 224.
 * Pairs whose edited image no longer contains a detectable face are excluded and listed in `excluded.txt`.
 * To re-score saved adversarial images without re-running the attack, use `scripts/eval_saved_images.py`.
 

@@ -8,6 +8,7 @@ latent.  Results: ``{out_dir}/{stem}/{steps}_init_w.pt`` ([1, 16, 512]).
         --e4e_dir work/e4e/lfw --aligned_dir work/aligned/lfw --out_dir work/latents
 """
 import argparse
+import json
 import os
 import sys
 
@@ -32,7 +33,7 @@ def flat_name(key):
     return key.replace('/', '#')
 
 
-def align_all(images_root, names, aligned_dir, predictor_path, keep_subdirs):
+def align_all(images_root, names, aligned_dir, predictor_path, keep_subdirs, landmarks_dict=None):
     """Align raw images to 1024x1024 FFHQ crops; returns the latent keys of the aligned images."""
     predictor = dlib.shape_predictor(predictor_path)
     os.makedirs(aligned_dir, exist_ok=True)
@@ -43,7 +44,7 @@ def align_all(images_root, names, aligned_dir, predictor_path, keep_subdirs):
         if not os.path.exists(out):
             try:
                 align_face(filepath=os.path.join(images_root, name), predictor=predictor, output_size=1024,
-                           image_name=flat_name(key)).save(out)
+                           image_name=flat_name(key), landmarks_dict=landmarks_dict).save(out)
             except Exception as e:  # no face found by dlib
                 print(f'alignment failed for {name}: {e}')
                 continue
@@ -72,6 +73,9 @@ def main():
                                                       'stylegan3-r-ffhq-1024x1024.pkl'))
     ap.add_argument('--dlib_predictor', default=os.path.join(paths.REPO_ROOT, 'pretrained_models',
                                                              'shape_predictor_68_face_landmarks.dat'))
+    ap.add_argument('--landmarks_json', default=None,
+                    help='optional {relative_path: [[x, y], ...]} annotations used to pick the subject in '
+                         'multi-face images (default: the face closest to the image centre)')
     ap.add_argument('--steps', type=int, default=505)
     ap.add_argument('--batch_size', type=int, default=3, help='per GPU')
     ap.add_argument('--seed', type=int, default=None)
@@ -81,7 +85,8 @@ def main():
         torch.manual_seed(args.seed)
     with open(args.image_list) as f:
         names = [line.split()[0] for line in f if line.strip()]  # first column (a label may follow)
-    keys = align_all(args.images_root, names, args.aligned_dir, args.dlib_predictor, args.keep_subdirs)
+    landmarks = json.load(open(args.landmarks_json)) if args.landmarks_json else None
+    keys = align_all(args.images_root, names, args.aligned_dir, args.dlib_predictor, args.keep_subdirs, landmarks)
     todo = [k for k in keys if not os.path.exists(latent_path(args.out_dir, k, args.steps))
             and os.path.exists(os.path.join(args.e4e_dir, f'{flat_name(k)}.pt'))]
     print(f'{len(todo)} images to invert')

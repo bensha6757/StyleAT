@@ -12,6 +12,9 @@ from boundstyle.fr_models import extract_features
 from boundstyle.latents import load_latent
 from boundstyle.metrics import threshold_at_fpr
 
+# Latent files tried for evaluation images, in order (as in the original evaluation code).
+EVAL_LATENT_FILES = ['505_init_w.pt', '150_init_w.pt']
+
 
 class _Images(Dataset):
     def __init__(self, root, names):
@@ -45,10 +48,16 @@ def calibrate_thresholds(model, pairs_file, crops_root, fpr_targets=(0.01, 0.001
 def attack_batch(attack, load_latent_fn, images1, names1, keys):
     """Attack a batch, dropping pairs whose generated face cannot be detected.
 
-    ``load_latent_fn(image_name)`` returns the [1, 16, 512] latent of an image.
-    Returns (kept indices, adversarial images or None, excluded keys)."""
-    keep = list(range(len(names1)))
-    excluded = []
+    ``load_latent_fn(image_name)`` returns the [1, 16, 512] latent of an image; pairs whose latent is
+    missing are excluded as well.  Returns (kept indices, adversarial images or None, excluded keys)."""
+    keep, excluded = [], []
+    for i, n in enumerate(names1):
+        try:
+            load_latent_fn(n)
+            keep.append(i)
+        except FileNotFoundError as e:
+            print(f'excluding {keys[i]}: {e}')
+            excluded.append(keys[i])
     while keep:
         try:
             lat = torch.cat([load_latent_fn(names1[i]) for i in keep]).to(attack.device)
@@ -64,7 +73,8 @@ def resize(x, size):
     return x if x.shape[-1] == size else F.interpolate(x, size=(size, size), mode='bilinear', align_corners=False)
 
 
-def robust_similarities(attack, loader, latents_dir, eval_models, device='cuda', on_batch=None):
+def robust_similarities(attack, loader, latents_dir, eval_models, device='cuda', on_batch=None,
+                        latent_files=None):
     """Attack every positive pair in ``loader`` (a :class:`boundstyle.data.PairsDataset` loader).
 
     ``eval_models`` maps name -> (model, input_size).  ``attack=None`` gives clean similarities.
@@ -77,8 +87,9 @@ def robust_similarities(attack, loader, latents_dir, eval_models, device='cuda',
         if attack is None:
             keep, adv = list(range(len(keys))), img1
         else:
-            keep, adv, excluded = attack_batch(attack, lambda n: load_latent(latents_dir, n), img1,
-                                               list(names1), list(keys))
+            files = latent_files or EVAL_LATENT_FILES
+            keep, adv, excluded = attack_batch(attack, lambda n: load_latent(latents_dir, n, filenames=files),
+                                               img1, list(names1), list(keys))
             excluded_all += excluded
             if not keep:
                 continue

@@ -32,7 +32,12 @@ class TrainPairs(Dataset):
     def __init__(self, crops_root, train_list, batch_size=None):
         self.crops_root = crops_root
         self.id2paths = read_train_list(train_list)
-        self.ids = list(self.id2paths)
+        # Identity order = iteration order of a set built in file order (as in the original
+        # implementation), so that a seeded shuffle yields the same batches.
+        label_set = set()
+        for label in self.id2paths:
+            label_set.add(label)
+        self.ids = list(label_set)
         if batch_size:
             extra = -len(self.ids) % batch_size
             self.ids += random.choices(self.ids, k=extra)

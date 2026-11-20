@@ -36,6 +36,7 @@ def main():
     ap.add_argument('--set', nargs='*', default=[], metavar='KEY=VALUE', help='override config entries')
     ap.add_argument('--seed', type=int, default=None)
     ap.add_argument('--no_validation', action='store_true', help='skip the half-epoch LFW validation')
+    ap.add_argument('--resume', default=None, help='checkpoint written by a previous run (e.g. last_checkpoint.pt)')
     args = ap.parse_args()
 
     with open(args.config) as f:
@@ -49,7 +50,8 @@ def main():
     os.makedirs(cfg['out_dir'], exist_ok=True)
     with open(os.path.join(cfg['out_dir'], 'config.json'), 'w') as f:
         json.dump(cfg, f, indent=2)
-    StyleATTrainer(cfg).fit()
+    trainer = StyleATTrainer(cfg)
+    trainer.fit(start_epoch=trainer.resume(args.resume) if args.resume else 0)
 
 
 if __name__ == '__main__':

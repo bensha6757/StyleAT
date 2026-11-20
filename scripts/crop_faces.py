@@ -7,6 +7,7 @@
 Images in which no face is found are listed in ``{out_dir}/failed.txt``.
 """
 import argparse
+import json
 import os
 import sys
 
@@ -14,7 +15,7 @@ import cv2
 from tqdm import tqdm
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from boundstyle.data import read_bgr  # noqa: E402
+import numpy as np  # noqa: E402
 from boundstyle.face_crop import LandmarkDetector, NumpyFaceCropper, FaceNotDetected  # noqa: E402
 
 
@@ -25,7 +26,11 @@ def main():
     ap.add_argument('--out_dir', required=True)
     ap.add_argument('--size', type=int, default=112, choices=[112, 224])
     ap.add_argument('--overwrite', action='store_true')
+    ap.add_argument('--landmarks_json', default=None,
+                    help='optional {relative_path: [[x, y], ...]} annotations used to pick the subject in '
+                         'multi-face images (default: the face closest to the image centre)')
     args = ap.parse_args()
+    gold = json.load(open(args.landmarks_json)) if args.landmarks_json else {}
 
     detector = LandmarkDetector()
     cropper = NumpyFaceCropper(args.size)
@@ -36,9 +41,9 @@ def main():
         out = os.path.join(args.out_dir, name)
         if os.path.exists(out) and not args.overwrite:
             continue
-        image = read_bgr(os.path.join(args.images_root, name))
+        image = cv2.imdecode(np.fromfile(os.path.join(args.images_root, name), dtype=np.uint8), cv2.IMREAD_COLOR)
         try:
-            lms = detector(image, is_rgb=False)
+            lms = detector(image, is_rgb=False, reference_points=gold.get(name))
         except FaceNotDetected:
             failed.append(name)
             continue
