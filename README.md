@@ -182,6 +182,13 @@ Implementation details that matter for reproducing the released models:
 To evaluate a newly trained model, first calibrate its thresholds (`scripts/calibrate_thresholds.py`), add them to
 `data/thresholds.yaml` under a new name, then run `scripts/attack_eval.py --target <name> --target_backbone <type> ...`.
 
+## Tests
+```bash
+pip install pytest
+python -m pytest tests
+```
+The unit tests run on CPU and need no data or model weights.
+
 ## Citation
 ```bibtex
 @inproceedings{shapira2026styleat,
