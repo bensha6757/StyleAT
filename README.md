@@ -196,6 +196,8 @@ python scripts/optimize_latents.py --images_root datasets/msceleb/raw --image_li
 python scripts/run_pti.py --aligned_dir work/aligned/msceleb --latents_dir work/latents/msceleb --latent_steps 150 \
     --run_name msceleb_train --out_dir work/generators --steps 150 --save_every 25   # use msceleb_train_pti_125.pt
 ```
+The trainer reads, per image, the first of `150_init_w.pt`, `505.pt`, `505_init_w.pt`, `0.pt` that exists (the latents the
+released models were trained with were produced over several runs and use all four names; the commands above write `150_init_w.pt`).
 For the training split this is a one-off cost of roughly 9 GPU-days (inversion and PTI). The released
 `generators/msceleb_train.pt` covers PTI, but the per-image latents still have to be computed.
 
