@@ -1,5 +1,5 @@
 # StyleAT for ResNet-152 (IR-SE), as used for the released checkpoint `styleat_resnet.pt`
-# (= last_checkpoint.pt of this run, written at the last half-epoch validation).
+# (= Epoch_7.pt of this run: the model after all 8 epochs).
 backbone: ResNet
 init_weights: models/Resnet152/Resnet152-irse.pt          # FaceX-Zoo checkpoint
 out_dir: runs/styleat_resnet

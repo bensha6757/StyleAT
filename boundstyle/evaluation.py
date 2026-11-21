@@ -69,6 +69,16 @@ def attack_batch(attack, load_latent_fn, images1, names1, keys):
     return [], None, excluded
 
 
+def pair_features(model, images1, images2):
+    """Features of both sides of a batch of pairs, computed in ONE forward pass on [images1; images2].
+
+    The original evaluation stacked the two halves into a single batch; separate passes pick different
+    cuDNN kernels and change cosines by ~1e-4, which can flip pairs that sit at a threshold.
+    """
+    f = extract_features(model, torch.cat((images1, images2), dim=0))
+    return f[:len(images1)], f[len(images1):]
+
+
 def resize(x, size):
     return x if x.shape[-1] == size else F.interpolate(x, size=(size, size), mode='bilinear', align_corners=False)
 
@@ -97,8 +107,7 @@ def robust_similarities(attack, loader, latents_dir, eval_models, device='cuda',
                 on_batch(attack, [keys[i] for i in keep])
         with torch.no_grad():
             for name, (model, size) in eval_models.items():
-                f_adv = extract_features(model, resize(adv, size))
-                f_ref = extract_features(model, resize(img2[keep], size))
+                f_adv, f_ref = pair_features(model, resize(adv, size), resize(img2[keep], size))
                 for i, v in zip(keep, F.cosine_similarity(f_adv, f_ref).tolist()):
                     sims[name].append((keys[i].replace('.jpg', ''), v))
     return sims, excluded_all

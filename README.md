@@ -122,6 +122,11 @@ python scripts/optimize_latents.py --images_root datasets/lfw --image_list work/
 python scripts/run_pti.py --aligned_dir work/aligned/lfw --latents_dir work/latents \
     --run_name lfw_test --out_dir work/generators --steps 350
 ```
+`--batch_size` is per GPU. The released generators were tuned on 8 GPUs with `--batch_size 3` (VGG-Face: 6), and the
+effective batch changes the result. A checkpoint `{run_name}_pti_{N}.pt` saved with `--save_every` holds the generator
+after N passes over the data; the final one, `_pti_{steps}.pt`, after `steps - 1` passes (as in the original PTI code).
+The released files correspond to: `lfw_test` and `vggface_test` = final checkpoint of `--steps 350`; `lfw_val` = the
+intermediate `_pti_300.pt` of a `--steps 350` run; `msceleb_train` = the intermediate `_pti_125.pt` (see §4.1).
 
 ### 3.5 Attack and evaluation
 ```bash
@@ -136,6 +141,8 @@ python scripts/attack_eval.py --target ResNet --target_weights models/Resnet152-
 * For a StyleAT model, pass `--target StyleAT-ResNet --target_backbone ResNet --target_weights styleat_resnet.pt`.
 * To measure transfer to other models, add `--eval SwinTransformer=models/swin.pt ...`. Use `--clean` for clean accuracy.
   The paper's clean accuracies use the 112 px crops for every model; for SwinTransformer they are upsampled to 224.
+* `--batch_size` is per GPU (total = `batch_size` × visible GPUs). Each attack step is normalised by the largest gradient
+  entry in the whole batch, so the total batch size affects the result; the paper's attack runs used 7 per GPU on 6 GPUs.
 * Pairs whose edited image no longer contains a detectable face are excluded and listed in `excluded.txt`.
 * To re-score saved adversarial images without re-running the attack, use `scripts/eval_saved_images.py`.
 
@@ -165,7 +172,7 @@ python scripts/sg3_tool.py encode --data_path work/msceleb_flat_aligned_sg3 --ou
 python scripts/optimize_latents.py --images_root datasets/msceleb/raw --image_list data/msceleb/train_list.txt --keep_subdirs \
     --e4e_dir work/e4e/msceleb --aligned_dir work/aligned/msceleb --out_dir work/latents/msceleb --steps 150
 python scripts/run_pti.py --aligned_dir work/aligned/msceleb --latents_dir work/latents/msceleb --latent_steps 150 \
-    --run_name msceleb_train --out_dir work/generators --steps 125
+    --run_name msceleb_train --out_dir work/generators --steps 150 --save_every 25   # use msceleb_train_pti_125.pt
 ```
 For the training split this is a one-off cost of roughly 9 GPU-days (inversion and PTI). The released
 `generators/msceleb_train.pt` covers PTI, but the per-image latents still have to be computed.
@@ -181,7 +188,7 @@ python scripts/train_styleat.py --config configs/styleat_repvgg.yaml
 Edit the paths in the config or override them, e.g. `--set train_crops=/data/msceleb/112 out_dir=runs/r1`. The paper ran
 8 epochs on 8 GPUs with 4 pairs per GPU, about 4 days per backbone. Each run writes `Epoch_{e}.pt`, plus `last_checkpoint.pt`
 before every half-epoch validation and `best_checkpoint_lfw.pt` whenever validation robust accuracy improves. The released ResNet
-model is `last_checkpoint.pt` and the released RepVGG model is `best_checkpoint_lfw.pt`. Use `--no_validation` to skip validation
+model is `Epoch_7.pt` (the end of training) and the released RepVGG model is `best_checkpoint_lfw.pt` (selected after the first epoch). Use `--no_validation` to skip validation
 (it attacks 462 pairs with T=30 every half epoch).
 
 Implementation details that matter for reproducing the released models:
