@@ -44,9 +44,19 @@ export NVCC_PREPEND_FLAGS="-ccbin $PWD/gcc11/bin/x86_64-conda-linux-gnu-g++"
 Face-recognition backbones come from the [FaceX-Zoo model zoo](https://github.com/JDAI-CV/FaceX-Zoo):
 ResNet-152 (IR-SE), RepVGG-B1, Swin Transformer, LightCNN, MobileFaceNet, and MobileFaceNet with ArcFace and MagFace heads.
 
-### Released artefacts (Zenodo: *DOI coming*)
+### Released artefacts ([Zenodo, DOI 10.5281/zenodo.24416325](https://doi.org/10.5281/zenodo.24416325))
 
-Download them into `release/` (and extract the latent archives there):
+Zenodo stores the files without folders. This snippet downloads them into the layout the scripts and configs expect,
+checks them, and extracts the latents:
+```bash
+Z=https://zenodo.org/records/24416325/files
+mkdir -p release/checkpoints release/generators
+for f in styleat_resnet styleat_repvgg; do wget -nc -O release/checkpoints/$f.pt "$Z/$f.pt?download=1"; done
+for f in lfw_test vggface_test lfw_val msceleb_train; do wget -nc -O release/generators/$f.pt "$Z/$f.pt?download=1"; done
+for f in latents_lfw.tar.gz latents_vggface.tar.gz SHA256SUMS LICENSE.txt; do wget -nc -O release/$f "$Z/$f?download=1"; done
+(cd release && sha256sum -c SHA256SUMS)
+tar -xzf release/latents_lfw.tar.gz -C release && tar -xzf release/latents_vggface.tar.gz -C release
+```
 
 | File | Size | Description |
 |---|---|---|
@@ -59,7 +69,6 @@ Download them into `release/` (and extract the latent archives there):
 The generators are stored as weights only; `--sg3_pkl` (NVIDIA's `stylegan3-r-ffhq-1024x1024.pkl`) supplies the architecture.
 With these files, only face cropping (§3.1) is needed before attacking (§3.5):
 ```bash
-tar -xzf release/latents_lfw.tar.gz -C release
 python scripts/attack_eval.py --target StyleAT-RepVGG --target_backbone RepVGG --target_weights release/checkpoints/styleat_repvgg.pt \
     --pairs_file data/lfw/test_pairs.txt --crops_root crops/lfw/112 --latents_dir release/latents/lfw \
     --generator release/generators/lfw_test.pt --beta 1.0 --out_dir results/lfw/StyleAT-RepVGG/beta_1_0
@@ -206,3 +215,4 @@ Our code is released under the MIT license (`LICENSE`). Third-party code in `thi
 [PTI](https://github.com/danielroich/PTI) (MIT) and
 [FaceX-Zoo](https://github.com/JDAI-CV/FaceX-Zoo) (Apache-2.0).
 The released generators are fine-tuned from NVIDIA's StyleGAN3 FFHQ model and are therefore for non-commercial use only.
+The other Zenodo artefacts (checkpoints, latents) are released under CC BY-NC 4.0; see `LICENSE.txt` in the Zenodo record.
