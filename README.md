@@ -97,9 +97,15 @@ python scripts/make_image_lists.py data/lfw/test_pairs.txt work/lists/lfw
 
 ### 3.1 Face crops for the FR models
 ```bash
-python scripts/crop_faces.py --images_root datasets/lfw --image_list work/lists/lfw/all.txt --out_dir crops/lfw/112 --size 112
-python scripts/crop_faces.py --images_root datasets/lfw --image_list work/lists/lfw/all.txt --out_dir crops/lfw/224 --size 224  # Swin
+python scripts/crop_faces.py --images_root datasets/lfw --image_list work/lists/lfw/all.txt --out_dir crops/lfw/112 --size 112 \
+    --landmarks_file data/lfw/landmarks_112.txt
+python scripts/crop_faces.py --images_root datasets/lfw --image_list work/lists/lfw/all.txt --out_dir crops/lfw/224 --size 224 \
+    --landmarks_file data/lfw/landmarks_224.txt   # SwinTransformer
 ```
+`data/{lfw,vggface}/landmarks_{112,224}.txt` hold the 106-point landmarks the paper's crops were made with (LFW test and
+validation images, VGG-Face test images); with them the crops are identical to the paper's. Images not listed (8 LFW
+images at 224 px) fall back to detection (RetinaFace + PFLD, the face nearest the image centre). For VGG-Face also pass
+`--landmarks_json data/vggface/subject_points.json` so that detection picks the right person in multi-face photos.
 
 ### 3.2 StyleGAN3 alignment and ReStyle-e4e inversion (w_init)
 ```bash
@@ -109,6 +115,7 @@ python scripts/sg3_tool.py encode --data_path datasets/lfw_aligned_sg3 --output_
     --test_batch_size 16 --n_iters_per_batch 3 --save_images False --save_latents_separately True \
     --use_landmarks_transform False
 ```
+For VGG-Face add `--lms_json_file_path data/vggface/subject_points.json` to `align` (selects the subject in multi-face photos).
 
 ### 3.3 Latent optimisation
 Starting from w_init, the projector minimises the LPIPS distance to the dlib-aligned 1024 px image (505 steps):
@@ -116,6 +123,7 @@ Starting from w_init, the projector minimises the LPIPS distance to the dlib-ali
 python scripts/optimize_latents.py --images_root datasets/lfw --image_list work/lists/lfw/attacked.txt \
     --e4e_dir work/e4e/lfw --aligned_dir work/aligned/lfw --out_dir work/latents
 ```
+For VGG-Face add `--landmarks_json data/vggface/subject_points.json`.
 
 ### 3.4 Pivotal tuning (one generator per split)
 ```bash
