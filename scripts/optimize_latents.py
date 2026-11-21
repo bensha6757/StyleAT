@@ -10,6 +10,7 @@ latent.  Results: ``{out_dir}/{stem}/{steps}_init_w.pt`` ([1, 16, 512]).
 import argparse
 import json
 import os
+import random
 import sys
 
 import dlib
@@ -83,20 +84,25 @@ def main():
 
     if args.seed is not None:
         torch.manual_seed(args.seed)
+        random.seed(args.seed)
     with open(args.image_list) as f:
         names = [line.split()[0] for line in f if line.strip()]  # first column (a label may follow)
     landmarks = json.load(open(args.landmarks_json)) if args.landmarks_json else None
     keys = align_all(args.images_root, names, args.aligned_dir, args.dlib_predictor, args.keep_subdirs, landmarks)
-    todo = [k for k in keys if not os.path.exists(latent_path(args.out_dir, k, args.steps))
-            and os.path.exists(os.path.join(args.e4e_dir, f'{flat_name(k)}.pt'))]
+    todo = sorted(k for k in keys if not os.path.exists(latent_path(args.out_dir, k, args.steps))
+                  and os.path.exists(os.path.join(args.e4e_dir, f'{flat_name(k)}.pt')))
     print(f'{len(todo)} images to invert')
+    bs = args.batch_size * max(1, torch.cuda.device_count())
+    # As in the original implementation: images in sorted order, and the last batch filled up with random
+    # repeats.  The projector couples the images of a batch (shared noise maps, summed loss), so batch
+    # composition matters; a repeated image's latent is overwritten by the copy in the last batch.
+    todo += random.choices(todo, k=-len(todo) % bs) if todo else []
 
     device = torch.device('cuda')
     G = maybe_parallel(load_sg3_generator(args.sg3_pkl, device))
     for p in G.parameters():
         p.requires_grad_(False)
     vgg16 = load_vgg16(device)
-    bs = args.batch_size * max(1, torch.cuda.device_count())
     for i in tqdm(range(0, len(todo), bs), desc='project'):
         batch = todo[i:i + bs]
         targets = torch.stack([load_aligned(args.aligned_dir, s) for s in batch])

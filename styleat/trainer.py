@@ -14,9 +14,13 @@ Implementation notes (kept identical to the runs behind the released checkpoints
     BoundStyle (T=``val_attack_steps``) is run on held-out LFW pairs; ``last_checkpoint.pt`` is
     written before each validation and ``best_checkpoint_lfw.pt`` whenever robust accuracy improves
     (from the second epoch on).  ``Epoch_{e}.pt`` is written at the end of every epoch.
+  * ``resume`` restores weights and optimizer state, fast-forwards the LR schedule and reads the best
+    validation accuracy from ``best_checkpoint_lfw.pt``.  (The original script restarted the schedule and
+    lost the best accuracy on resume; neither released model was trained with a resume.)
 """
 import csv
 import os
+import random
 import time
 
 import torch
@@ -33,6 +37,14 @@ from styleat.data import TrainPairs
 from styleat.losses import HardestNegativeTripletLoss
 from styleat.pgd import pixel_pgd
 from styleat.schedule import warmup_cosine_then_constant
+
+
+def make_val_set(crops, pairs_file, batch_size):
+    """Validation pairs, padded with random repeats to a multiple of the batch size as in the original
+    training code (the repeats count towards the validation accuracy that selects the best checkpoint)."""
+    ds = PairsDataset(crops, pairs_file)
+    ds.pairs += random.choices(ds.pairs, k=-len(ds.pairs) % batch_size)
+    return ds
 
 
 def cos_accuracy(feats, n, threshold):
@@ -79,8 +91,8 @@ class StyleATTrainer:
             val_gen = maybe_parallel(load_generator(v['generator'], sg3_pkl=cfg.get('sg3_pkl'), device=self.device))
             val_attack = BoundStyleAttack(self.model, val_gen, detector, cropper, beta=a['beta'], alpha=a['alpha'],
                                           steps=v.get('attack_steps', 30), device=self.device)
-            val_loader = DataLoader(PairsDataset(v['crops'], v['pairs_file']), self.batch_size, shuffle=False,
-                                    num_workers=4)
+            val_loader = DataLoader(make_val_set(v['crops'], v['pairs_file'], self.batch_size), self.batch_size,
+                                    shuffle=False, num_workers=4)
             self.val = (val_attack, val_loader)
         self.thresholds = list(cfg.get('initial_thresholds', [0.163, 0.22]))
         self.best = 0.0
