@@ -14,6 +14,7 @@ __pycache__/
 /crops/
 /datasets/
 /release/
+/runs/
 *.pt
 *.pth
 *.pkl

@@ -107,6 +107,7 @@ raw image ─┬─ 3.1 crop_faces.py ──────────────
 
 ```bash
 python scripts/make_image_lists.py data/lfw/test_pairs.txt work/lists/lfw
+python scripts/make_image_lists.py data/vggface/test_pairs.txt work/lists/vggface
 ```
 
 ### 3.1 Face crops for the FR models
@@ -115,11 +116,28 @@ python scripts/crop_faces.py --images_root datasets/lfw --image_list work/lists/
     --landmarks_file data/lfw/landmarks_112.txt
 python scripts/crop_faces.py --images_root datasets/lfw --image_list work/lists/lfw/all.txt --out_dir crops/lfw/224 --size 224 \
     --landmarks_file data/lfw/landmarks_224.txt   # SwinTransformer
+python scripts/crop_faces.py --images_root datasets/vggface --image_list work/lists/vggface/all.txt --out_dir crops/vggface/112 \
+    --size 112 --landmarks_file data/vggface/landmarks_112.txt --landmarks_json data/vggface/subject_points.json
+python scripts/crop_faces.py --images_root datasets/vggface --image_list work/lists/vggface/all.txt --out_dir crops/vggface/224 \
+    --size 224 --landmarks_file data/vggface/landmarks_224.txt --landmarks_json data/vggface/subject_points.json
 ```
 `data/{lfw,vggface}/landmarks_{112,224}.txt` hold the 106-point landmarks the paper's crops were made with (LFW test and
 validation images, VGG-Face test images); with them the crops are identical to the paper's. Images not listed (8 LFW
-images at 224 px) fall back to detection (RetinaFace + PFLD, the face nearest the image centre). For VGG-Face also pass
-`--landmarks_json data/vggface/subject_points.json` so that detection picks the right person in multi-face photos.
+images at 224 px) fall back to detection (RetinaFace + PFLD, the face nearest the image centre). For VGG-Face,
+`--landmarks_json` makes detection pick the right person in multi-face photos.
+
+Threshold calibration (`scripts/calibrate_thresholds.py`) and StyleAT validation (§4) also need 112 px crops of every image in
+LFW's `pairs.txt` and of the validation pairs. They go into the same folder:
+```bash
+python scripts/make_image_lists.py datasets/lfw/pairs.txt work/lists/lfw_calib
+python scripts/make_image_lists.py data/lfw/val_pairs.txt work/lists/lfw_val
+for l in lfw_calib lfw_val; do
+  python scripts/crop_faces.py --images_root datasets/lfw --image_list work/lists/$l/all.txt --out_dir crops/lfw/112 --size 112 \
+      --landmarks_file data/lfw/landmarks_112.txt
+done
+```
+Most `pairs.txt` images are not in the landmarks file and are cropped by detection; the thresholds calibrated this way agree
+with `data/thresholds.yaml` to within 1e-4.
 
 ### 3.2 StyleGAN3 alignment and ReStyle-e4e inversion (w_init)
 ```bash
@@ -144,8 +162,8 @@ For VGG-Face add `--landmarks_json data/vggface/subject_points.json`.
 python scripts/run_pti.py --aligned_dir work/aligned/lfw --latents_dir work/latents \
     --run_name lfw_test --out_dir work/generators --steps 350
 ```
-`--batch_size` is per GPU. The released generators were tuned on 8 GPUs with `--batch_size 3` (VGG-Face: 6), and the
-effective batch changes the result. A checkpoint `{run_name}_pti_{N}.pt` saved with `--save_every` holds the generator
+`--latent_steps` (default 505) must match the `--steps` used in §3.3. `--batch_size` is per GPU. The released generators
+were tuned on 8 GPUs with `--batch_size 3` (VGG-Face: 6), and the effective batch changes the result. A checkpoint `{run_name}_pti_{N}.pt` saved with `--save_every` holds the generator
 after N passes over the data; the final one, `_pti_{steps}.pt`, after `steps - 1` passes (as in the original PTI code).
 The released files correspond to: `lfw_test` and `vggface_test` = final checkpoint of `--steps 350`; `lfw_val` = the
 intermediate `_pti_300.pt` of a `--steps 350` run; `msceleb_train` = the intermediate `_pti_125.pt` (see §4.1).
@@ -160,7 +178,7 @@ python scripts/attack_eval.py --target ResNet --target_weights models/Resnet152/
 * `--beta` is the L2 budget in W space (the paper uses 1.0, 1.5, 2.0 and 3.0). `--alpha` (step size) defaults to β, and `--steps` is T.
 * Robust accuracy is the TPR on positive pairs at the threshold for FPR 0.01 (and 0.001), taken from
   `data/thresholds.yaml` (calibrated on LFW `pairs.txt`; reproduce with `scripts/calibrate_thresholds.py`).
-* For a StyleAT model, pass `--target StyleAT-ResNet --target_backbone ResNet --target_weights styleat_resnet.pt`.
+* For a StyleAT model, pass `--target StyleAT-ResNet --target_backbone ResNet --target_weights release/checkpoints/styleat_resnet.pt`.
 * To measure transfer to other models, add `--eval SwinTransformer=models/SwinTransformer/swin_transformer_ep17.pt ...`. Use `--clean` for clean accuracy.
   The paper's clean accuracies use the 112 px crops for every model; for SwinTransformer they are upsampled to 224.
 * `--batch_size` is per GPU (total = `batch_size` × visible GPUs). Each attack step is normalised by the largest gradient
@@ -202,7 +220,8 @@ For the training split this is a one-off cost of roughly 9 GPU-days (inversion a
 `generators/msceleb_train.pt` covers PTI, but the per-image latents still have to be computed.
 
 Half-epoch validation attacks held-out LFW pairs (`data/lfw/val_pairs.txt`, identities disjoint from the test pairs) using the
-`lfw_val` generator and LFW latents (the same pipeline as §3, applied to the validation images).
+`lfw_val` generator and LFW latents (the same pipeline as §3, applied to the validation images; `release/latents/lfw`
+already covers them, and §3.1 shows their crops).
 
 ### 4.2 Training
 ```bash
