@@ -157,7 +157,12 @@ class StyleATTrainer:
         rate schedule fast-forwarded accordingly.  Returns the epoch to start from."""
         ck = torch.load(checkpoint_path, map_location='cpu')
         self.model.module.load_state_dict(ck['state_dict'])
+        # the saved optimizer state carries the learning rate of the moment it was written; the (fresh)
+        # scheduler computes each step from the current lr, so restore its starting lr before fast-forwarding
+        lr0 = [g['lr'] for g in self.optimizer.param_groups]
         self.optimizer.load_state_dict(ck['optimizer'])
+        for g, lr in zip(self.optimizer.param_groups, lr0):
+            g['lr'] = lr
         start = ck['epoch'] + 1
         for _ in range(start * (len(self.loader) // self.accum)):
             self.scheduler.step()
