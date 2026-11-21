@@ -71,3 +71,40 @@ def test_train_pairs_padding_and_sampling(tmp_path):
         assert name1.startswith(f'id{label}/') and img1.shape == img2.shape == (3, 112, 112)
 
 
+def _git(repo_root, *args):
+    import shutil
+    import subprocess
+    if shutil.which('git') is None or not os.path.isdir(os.path.join(repo_root, '.git')):
+        return None
+    return subprocess.run(['git', '-C', repo_root, *args], capture_output=True, text=True, check=True).stdout.splitlines()
+
+
+def _repo_files(repo_root):
+    """Files that are part of the repository: git-tracked when in a checkout, else everything outside user dirs."""
+    tracked = _git(repo_root, 'ls-files')
+    if tracked is not None:
+        return [os.path.join(repo_root, f) for f in tracked]
+    skip = {'.git', '__pycache__', 'datasets', 'release', 'work', 'crops', 'results', 'pretrained_models', 'models'}
+    out = []
+    for d, dirs, files in os.walk(repo_root):
+        dirs[:] = [x for x in dirs if not (d == repo_root and x in skip) and x != '__pycache__']
+        out += [os.path.join(d, f) for f in files]
+    return out
+
+
+def test_no_code_is_gitignored(repo_root):
+    """Broad .gitignore rules (e.g. datasets/) must not silently drop vendored source files."""
+    ignored = _git(repo_root, 'ls-files', '--others', '--ignored', '--exclude-standard', '--',
+                   'boundstyle', 'styleat', 'scripts', 'configs', 'data', 'tests', 'third_party')
+    if ignored is None:
+        pytest.skip('not a git checkout')
+    ignored = [f for f in ignored if '__pycache__' not in f and not f.endswith('.pyc')]
+    assert not ignored, ignored
+
+
+def test_all_python_files_tracked(repo_root):
+    """Every .py file in the code directories is committed (catches files dropped by any rule)."""
+    untracked = _git(repo_root, 'ls-files', '--others', '--', 'boundstyle', 'styleat', 'scripts', 'third_party', 'tests')
+    if untracked is None:
+        pytest.skip('not a git checkout')
+    assert not [f for f in untracked if f.endswith('.py')], untracked

@@ -4,15 +4,16 @@ __pycache__/
 .vscode/
 *.egg-info/
 
-# large / local artefacts
-pretrained_models/
-checkpoints/
-generators/
-latents/
-work/
-results/
-crops/
-datasets/
+# large / local artefacts (anchored to the repo root so vendored packages with the same names stay tracked)
+/pretrained_models/
+/checkpoints/
+/generators/
+/latents/
+/work/
+/results/
+/crops/
+/datasets/
+/release/
 *.pt
 *.pth
 *.pkl

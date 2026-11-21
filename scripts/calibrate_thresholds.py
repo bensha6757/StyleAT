@@ -1,7 +1,7 @@
 """Calibrate verification thresholds for a model on LFW's standard 6,000 pairs (10 folds of 600).
 
-    python scripts/calibrate_thresholds.py --model ResNet=models/Resnet152-irse.pt \
-        --pairs_file LFW/pairs.txt --crops_root crops/lfw/112
+    python scripts/calibrate_thresholds.py --model ResNet=models/Resnet152/Resnet152-irse.pt \
+        --pairs_file datasets/lfw/pairs.txt --crops_root crops/lfw/112
 
 Prints the thresholds at FPR 0.01 and 0.001 in the format of ``data/thresholds.yaml``.
 """

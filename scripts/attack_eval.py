@@ -2,7 +2,7 @@
 
 White-box example (paper setting: T=30, alpha=beta):
 
-    python scripts/attack_eval.py --target ResNet --target_weights models/Resnet152-irse.pt \
+    python scripts/attack_eval.py --target ResNet --target_weights models/Resnet152/Resnet152-irse.pt \
         --pairs_file data/lfw/test_pairs.txt --crops_root crops/lfw/112 \
         --latents_dir work/latents --generator generators/lfw_test.pt \
         --beta 3.0 --out_dir results/lfw/ResNet/beta_3_0 --save_images

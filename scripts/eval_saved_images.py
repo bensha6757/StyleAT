@@ -4,7 +4,7 @@ Attacked images are named ``{attacked_stem}@{reference_stem}.png`` (as written b
 ``attack_eval.py --save_images``); the reference image is read from the clean crops.
 
     python scripts/eval_saved_images.py --images_dir results/lfw/ResNet/beta_3_0/images \
-        --crops_root crops/lfw/112 --model ResNet=models/Resnet152-irse.pt
+        --crops_root crops/lfw/112 --model ResNet=models/Resnet152/Resnet152-irse.pt
 """
 import argparse
 import glob

@@ -41,8 +41,21 @@ export NVCC_PREPEND_FLAGS="-ccbin $PWD/gcc11/bin/x86_64-conda-linux-gnu-g++"
 | `restyle_e4e_ffhq.pt` | ReStyle-e4e encoder (W+ initialisation) | [stylegan3-editing](https://github.com/yuval-alaluf/stylegan3-editing) |
 | `shape_predictor_68_face_landmarks.dat` | dlib face alignment | [dlib](http://dlib.net/files/shape_predictor_68_face_landmarks.dat.bz2) |
 
-Face-recognition backbones come from the [FaceX-Zoo model zoo](https://github.com/JDAI-CV/FaceX-Zoo):
-ResNet-152 (IR-SE), RepVGG-B1, Swin Transformer, LightCNN, MobileFaceNet, and MobileFaceNet with ArcFace and MagFace heads.
+Face-recognition backbones come from the [FaceX-Zoo model zoo](https://github.com/JDAI-CV/FaceX-Zoo). The commands
+below assume this layout (`--target_backbone` / `NAME:TYPE` give the FaceX-Zoo backbone type when the name differs):
+
+| Model (`--target`) | Backbone type | File |
+|---|---|---|
+| ResNet | ResNet | `models/Resnet152/Resnet152-irse.pt` |
+| RepVGG | RepVGG | `models/RepVGG_B1/RepVGG_B1.pt` |
+| SwinTransformer | SwinTransformer | `models/SwinTransformer/swin_transformer_ep17.pt` |
+| LightCNN | LightCNN | `models/LightCNN/LightCNN.pt` |
+| MobileFaceNet | MobileFaceNet | `models/MobileFaceNet/MobileFaceNet.pt` |
+| MagFace | MobileFaceNet | `models/MagFace/magface_Epoch_17.pt` |
+| ArcFace | MobileFaceNet | `models/ArcFace/ArcFace_Epoch_17.pt` |
+
+Two further weights are downloaded automatically on first use: the VGG16 LPIPS network used by the projector (§3.3,
+from NVIDIA's StyleGAN2-ADA release, cached in `~/.cache/dnnlib`) and AlexNet for PTI's LPIPS loss (§3.4, via torchvision).
 
 ### Released artefacts ([Zenodo, DOI 10.5281/zenodo.24416325](https://doi.org/10.5281/zenodo.24416325))
 
@@ -75,7 +88,8 @@ python scripts/attack_eval.py --target StyleAT-RepVGG --target_backbone RepVGG -
 ```
 
 ### Datasets
-* **LFW**: <http://vis-www.cs.umass.edu/lfw/> (raw images and `pairs.txt`, used to calibrate thresholds).
+* **LFW**: <http://vis-www.cs.umass.edu/lfw/> (raw images in `datasets/lfw/<Person>/`, and `pairs.txt` in `datasets/lfw/`,
+  used to calibrate thresholds).
 * **VGG-Face**: images of the identities listed in `data/vggface/test_pairs.txt`.
 
 Evaluation pairs (positive pairs; identities that overlap with MS-Celeb-1M were removed) are in `data/`:
@@ -138,7 +152,7 @@ intermediate `_pti_300.pt` of a `--steps 350` run; `msceleb_train` = the interme
 
 ### 3.5 Attack and evaluation
 ```bash
-python scripts/attack_eval.py --target ResNet --target_weights models/Resnet152-irse.pt \
+python scripts/attack_eval.py --target ResNet --target_weights models/Resnet152/Resnet152-irse.pt \
     --pairs_file data/lfw/test_pairs.txt --crops_root crops/lfw/112 \
     --latents_dir work/latents --generator work/generators/lfw_test_pti_350.pt \
     --beta 3.0 --steps 30 --out_dir results/lfw/ResNet/beta_3_0 --save_images
@@ -147,7 +161,7 @@ python scripts/attack_eval.py --target ResNet --target_weights models/Resnet152-
 * Robust accuracy is the TPR on positive pairs at the threshold for FPR 0.01 (and 0.001), taken from
   `data/thresholds.yaml` (calibrated on LFW `pairs.txt`; reproduce with `scripts/calibrate_thresholds.py`).
 * For a StyleAT model, pass `--target StyleAT-ResNet --target_backbone ResNet --target_weights styleat_resnet.pt`.
-* To measure transfer to other models, add `--eval SwinTransformer=models/swin.pt ...`. Use `--clean` for clean accuracy.
+* To measure transfer to other models, add `--eval SwinTransformer=models/SwinTransformer/swin_transformer_ep17.pt ...`. Use `--clean` for clean accuracy.
   The paper's clean accuracies use the 112 px crops for every model; for SwinTransformer they are upsampled to 224.
 * `--batch_size` is per GPU (total = `batch_size` × visible GPUs). Each attack step is normalised by the largest gradient
   entry in the whole batch, so the total batch size affects the result; the paper's attack runs used 7 per GPU on 6 GPUs.
