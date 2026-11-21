@@ -19,7 +19,7 @@ def main():
     ap.add_argument('--model', required=True, help='NAME[:TYPE]=WEIGHTS')
     ap.add_argument('--pairs_file', required=True, help="LFW's pairs.txt")
     ap.add_argument('--crops_root', required=True)
-    ap.add_argument('--batch_size', type=int, default=256)
+    ap.add_argument('--batch_size', type=int, default=2048, help='as FaceX-Zoo test_lfw; lower it if it does not fit in GPU memory')
     args = ap.parse_args()
 
     name, weights = args.model.split('=', 1)

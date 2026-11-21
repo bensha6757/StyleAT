@@ -28,8 +28,11 @@ class _Images(Dataset):
 
 
 @torch.no_grad()
-def calibrate_thresholds(model, pairs_file, crops_root, fpr_targets=(0.01, 0.001), batch_size=256, device='cuda'):
-    """Thresholds at the given FPRs on LFW's 6,000 pairs (10 folds of 600)."""
+def calibrate_thresholds(model, pairs_file, crops_root, fpr_targets=(0.01, 0.001), batch_size=2048, device='cuda'):
+    """Thresholds at the given FPRs on LFW's 6,000 pairs (10 folds of 600).
+
+    ``batch_size`` 2048 matches FaceX-Zoo's ``test_lfw`` (used by the original training validation): the
+    batch size changes the cuDNN kernels and hence the features in the last bits, so it is kept identical."""
     pairs = parse_lfw_pairs(pairs_file)
     names = sorted({n for p in pairs for n in p[:2]})
     feats = {}
