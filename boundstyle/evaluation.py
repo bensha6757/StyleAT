@@ -74,8 +74,9 @@ def pair_features(model, images1, images2):
 
     The original evaluation stacked the two halves into a single batch; separate passes pick different
     cuDNN kernels and change cosines by ~1e-4, which can flip pairs that sit at a threshold.
+    Features are left unnormalised (the cosine does not need it), again as in the original.
     """
-    f = extract_features(model, torch.cat((images1, images2), dim=0))
+    f = extract_features(model, torch.cat((images1, images2), dim=0), normalize=False)
     return f[:len(images1)], f[len(images1):]
 
 

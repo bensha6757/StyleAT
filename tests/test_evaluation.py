@@ -22,8 +22,8 @@ def test_pair_features_single_forward_pass():
     a, b = torch.randn(5, 3, 8, 8), torch.randn(5, 3, 8, 8)
     fa, fb = pair_features(model, a, b)
     assert model.calls == [10]  # both halves in ONE batch, as in the original evaluation
-    ref = torch.nn.functional.normalize(model.lin(torch.cat((a, b)).flatten(1)), dim=1)
-    assert torch.allclose(fa, ref[:5]) and torch.allclose(fb, ref[5:])
+    ref = model.lin(torch.cat((a, b)).flatten(1))
+    assert torch.equal(fa, ref[:5]) and torch.equal(fb, ref[5:])
 
 
 def test_resize_is_noop_at_target_size():
