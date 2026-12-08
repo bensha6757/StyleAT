@@ -39,7 +39,9 @@ def run_pti(G, data_loader, load_pivots, out_dir, run_name, *, steps=350, lr=3e-
         G: generator to tune (already on ``device``; its synthesis may be DataParallel-wrapped).
         data_loader: yields ``(names, images)`` with images in [-1, 1], [B, 3, 1024, 1024].
         load_pivots: callable ``names -> W+ tensor [B, 16, 512]``.
-        steps: number of passes over the data (PTI "steps").
+        steps: PTI steps. Passes over the data run for steps 1 .. steps-1; ``{run_name}_pti_{N}.pt`` (every
+            ``save_every``) holds the generator after N passes, and the final ``{run_name}_pti_{steps}.pt`` after
+            ``steps - 1`` passes.
     Checkpoints are written to ``{out_dir}/{run_name}_pti_{step}.pt``.
     """
     import lpips  # imported lazily: only needed for PTI

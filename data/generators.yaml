@@ -1,0 +1,14 @@
+# Released PTI generator (release/generators/<file>) used by scripts/attack_eval.py --dataset when --generator is
+# not given. The generator is chosen per (attacked model, evaluated model):
+#   1. a matching entry of `pairs`;
+#   2. otherwise `models`, looked up for the attacked model, then for the evaluated model;
+#   3. otherwise `default`.
+lfw:
+  default: lfw_test.pt
+vggface:
+  default: vggface_test.pt
+  models:
+    MagFace: lfw_test.pt
+    ArcFace: lfw_test.pt
+  pairs:
+    - {attacked: RepVGG, evaluated: StyleAT-RepVGG, generator: lfw_test.pt}

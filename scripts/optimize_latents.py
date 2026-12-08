@@ -85,6 +85,8 @@ def main():
     if args.seed is not None:
         torch.manual_seed(args.seed)
         random.seed(args.seed)
+        torch.backends.cudnn.deterministic = True
+        torch.backends.cudnn.benchmark = False
     with open(args.image_list) as f:
         names = [line.split()[0] for line in f if line.strip()]  # first column (a label may follow)
     landmarks = json.load(open(args.landmarks_json)) if args.landmarks_json else None
@@ -93,9 +95,8 @@ def main():
                   and os.path.exists(os.path.join(args.e4e_dir, f'{flat_name(k)}.pt')))
     print(f'{len(todo)} images to invert')
     bs = args.batch_size * max(1, torch.cuda.device_count())
-    # As in the original implementation: images in sorted order, and the last batch filled up with random
-    # repeats.  The projector couples the images of a batch (shared noise maps, summed loss), so batch
-    # composition matters; a repeated image's latent is overwritten by the copy in the last batch.
+    # Images in sorted order, and the last batch filled up with random repeats (a repeated image's latent is
+    # overwritten by its copy in the last batch).
     todo += random.choices(todo, k=-len(todo) % bs) if todo else []
 
     device = torch.device('cuda')

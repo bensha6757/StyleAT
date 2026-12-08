@@ -3,7 +3,8 @@
     python scripts/run_pti.py --aligned_dir work/aligned/lfw --latents_dir work/latents \
         --run_name lfw_test --out_dir work/generators --steps 350
 
-The paper used 350 steps for the evaluation splits and 125 for the (much larger) training set.
+The evaluation generators use ``--steps 350``; the training generator is the checkpoint saved after 125 passes
+(``--steps 150 --save_every 25``, file ``*_pti_125.pt``).
 Images without an optimised latent are skipped.
 """
 import argparse
@@ -70,8 +71,11 @@ def main():
     ap.add_argument('--seed', type=int, default=None)
     args = ap.parse_args()
 
-    if args.seed is not None:
+    if args.seed is not None:  # list padding draws from Python's RNG; cuDNN must pick deterministic kernels
         torch.manual_seed(args.seed)
+        random.seed(args.seed)
+        torch.backends.cudnn.deterministic = True
+        torch.backends.cudnn.benchmark = False
     device = torch.device('cuda')
     G = load_generator(args.resume, sg3_pkl=args.sg3_pkl) if args.resume else load_sg3_generator(args.sg3_pkl)
     G = maybe_parallel(G.to(device))
@@ -80,7 +84,8 @@ def main():
     print(f'{len(ds)} images (incl. padding)')
     loader = DataLoader(ds, batch_size=bs, shuffle=False, num_workers=4)
     files = pivot_files(args.latent_steps)
-    pivots = lambda names: torch.cat([load_latent(args.latents_dir, n, filenames=files, keep_subdirs='/' in n)
+    # keys have no extension; add one so that a dot inside a file stem is kept by load_latent's key derivation
+    pivots = lambda names: torch.cat([load_latent(args.latents_dir, n + '.jpeg', filenames=files, keep_subdirs='/' in n)
                                       for n in names])
     run_pti(G, loader, pivots, args.out_dir, args.run_name, steps=args.steps, start_step=args.resume_step,
             save_every=args.save_every, device=device)

@@ -51,6 +51,8 @@ def main():
             ref = torch.stack([fr_transform(read_bgr(reference_path(args.crops_root, s))) for s in ref_stems]).cuda()
             if adv.shape[-1] != size:
                 adv = F.interpolate(adv, size=(size, size), mode='bilinear', align_corners=False)
+            if ref.shape[-1] != size:
+                ref = F.interpolate(ref, size=(size, size), mode='bilinear', align_corners=False)
             sims += F.cosine_similarity(*pair_features(model, adv, ref)).tolist()
     sims = np.array(sims)
     thresholds = load_thresholds(args.thresholds)[name]

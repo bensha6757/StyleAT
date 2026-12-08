@@ -14,7 +14,7 @@ Official code for **"StyleAT: Defending Face Recognition Against Semantic Attack
 ## 1. Installation
 
 ```bash
-git clone <this repo> && cd boundstyle-styleat
+git clone https://github.com/bensha6757/StyleAT.git boundstyle-styleat && cd boundstyle-styleat
 conda create -n boundstyle python=3.9 -y && conda activate boundstyle
 pip install -r requirements.txt
 ```
@@ -82,10 +82,12 @@ tar -xzf release/latents_lfw.tar.gz -C release && tar -xzf release/latents_vggfa
 The generators are stored as weights only; `--sg3_pkl` (NVIDIA's `stylegan3-r-ffhq-1024x1024.pkl`) supplies the architecture.
 With these files, only face cropping (§3.1) is needed before attacking (§3.5):
 ```bash
-python scripts/attack_eval.py --target StyleAT-RepVGG --target_backbone RepVGG --target_weights release/checkpoints/styleat_repvgg.pt \
-    --pairs_file data/lfw/test_pairs.txt --crops_root crops/lfw/112 --latents_dir release/latents/lfw \
-    --generator release/generators/lfw_test.pt --beta 1.0 --out_dir results/lfw/StyleAT-RepVGG/beta_1_0
+python scripts/attack_eval.py --dataset lfw --target StyleAT-RepVGG --target_backbone RepVGG \
+    --target_weights release/checkpoints/styleat_repvgg.pt --crops_root crops/lfw/112 \
+    --beta 1.0 --out_dir results/lfw/StyleAT-RepVGG/beta_1_0
 ```
+`--dataset lfw` (or `vggface`) selects that set's pairs file, released latents and released generator, i.e. the defaults of
+`--pairs_file`, `--latents_dir` and `--generator`.
 
 ### Datasets
 * **LFW**: <http://vis-www.cs.umass.edu/lfw/> (raw images in `datasets/lfw/<Person>/`, and `pairs.txt` in `datasets/lfw/`,
@@ -147,7 +149,7 @@ python scripts/sg3_tool.py encode --data_path datasets/lfw_aligned_sg3 --output_
     --test_batch_size 16 --n_iters_per_batch 3 --save_images False --save_latents_separately True \
     --use_landmarks_transform False
 ```
-For VGG-Face add `--lms_json_file_path data/vggface/subject_points.json` to `align` (selects the subject in multi-face photos).
+For VGG-Face add `--lms_json_file_path data/vggface/subject_points.json` to `align`.
 
 ### 3.3 Latent optimisation
 Starting from w_init, the projector minimises the LPIPS distance to the dlib-aligned 1024 px image (505 steps):
@@ -164,9 +166,13 @@ python scripts/run_pti.py --aligned_dir work/aligned/lfw --latents_dir work/late
 ```
 `--latent_steps` (default 505) must match the `--steps` used in §3.3. `--batch_size` is per GPU. The released generators
 were tuned on 8 GPUs with `--batch_size 3` (VGG-Face: 6), and the effective batch changes the result. A checkpoint `{run_name}_pti_{N}.pt` saved with `--save_every` holds the generator
-after N passes over the data; the final one, `_pti_{steps}.pt`, after `steps - 1` passes (as in the original PTI code).
+after N passes over the data; the final one, `_pti_{steps}.pt`, after `steps - 1` passes.
 The released files correspond to: `lfw_test` and `vggface_test` = final checkpoint of `--steps 350`; `lfw_val` = the
 intermediate `_pti_300.pt` of a `--steps 350` run; `msceleb_train` = the intermediate `_pti_125.pt` (see §4.1).
+
+`run_pti.py` tunes on every image in `--aligned_dir` that has a latent. The released evaluation generators were tuned on
+larger image sets that include the attacked images (`lfw_test`: the 1,534 images of LFW's `pairsDevTest.txt`; `vggface_test`:
+688 VGG-Face images), so a generator tuned on the attacked images alone is not identical to the released one.
 
 ### 3.5 Attack and evaluation
 ```bash
@@ -175,6 +181,8 @@ python scripts/attack_eval.py --target ResNet --target_weights models/Resnet152/
     --latents_dir work/latents --generator work/generators/lfw_test_pti_350.pt \
     --beta 3.0 --steps 30 --out_dir results/lfw/ResNet/beta_3_0 --save_images
 ```
+* With the released artefacts, `--dataset lfw` or `--dataset vggface` replaces `--pairs_file`, `--latents_dir` and `--generator`
+  (see §2); each of the three can still be given explicitly.
 * `--beta` is the L2 budget in W space (the paper uses 1.0, 1.5, 2.0 and 3.0). `--alpha` (step size) defaults to β, and `--steps` is T.
 * Robust accuracy is the TPR on positive pairs at the threshold for FPR 0.01 (and 0.001), taken from
   `data/thresholds.yaml` (calibrated on LFW `pairs.txt`; reproduce with `scripts/calibrate_thresholds.py`).
@@ -185,6 +193,8 @@ python scripts/attack_eval.py --target ResNet --target_weights models/Resnet152/
   entry in the whole batch, so the total batch size affects the result; the paper's attack runs used 7 per GPU on 6 GPUs.
 * Pairs whose edited image no longer contains a detectable face are excluded and listed in `excluded.txt`.
 * To re-score saved adversarial images without re-running the attack, use `scripts/eval_saved_images.py`.
+* `--wall_clock_limit_s S` stops each batch's attack after S seconds instead of after `--steps`; `--measure_time` reports the
+  average attack time per image.
 
 The attack starts from a random point in the β-ball, so separate runs give slightly different numbers. Pass `--seed` to make a run repeatable.
 
@@ -197,7 +207,7 @@ triplet losses (cosine distance, margin 2.5, batch-hardest negatives):
 |---|---|---|
 | L_Cln | clean x | 0.35 / 0.1 |
 | L_AdvSem | BoundStyle(x): T=3, β=α=3, against the model being trained | 0.45 / 0.8 |
-| L_AdvPix | L∞ PGD on x: 2 steps, ε=0.0941 in (x−127.5)/128 units (≈12/255), step ε/2 | 0.2 / 0.1 |
+| L_AdvPix | L∞ PGD on x: 2 steps, ε=24/255 on the normalised input (x−127.5)/128, step ε/2 | 0.2 / 0.1 |
 
 ### 4.1 Training data
 `data/msceleb/train_list.txt` lists the 52,269 identities (two images each) used for training, with paths relative to
@@ -216,6 +226,8 @@ python scripts/run_pti.py --aligned_dir work/aligned/msceleb --latents_dir work/
 ```
 The trainer reads, per image, the first of `150_init_w.pt`, `505.pt`, `505_init_w.pt`, `0.pt` that exists (the latents the
 released models were trained with were produced over several runs and use all four names; the commands above write `150_init_w.pt`).
+Those latents were also aligned with the help of MS-Celeb-1M's landmark annotations, which the commands above do not use, so
+recomputed latents differ slightly from the ones behind the released models.
 For the training split this is a one-off cost of roughly 9 GPU-days (inversion and PTI). The released
 `generators/msceleb_train.pt` covers PTI, but the per-image latents still have to be computed.
 
