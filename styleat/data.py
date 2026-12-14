@@ -32,8 +32,7 @@ class TrainPairs(Dataset):
     def __init__(self, crops_root, train_list, batch_size=None):
         self.crops_root = crops_root
         self.id2paths = read_train_list(train_list)
-        # Identity order = iteration order of a set built in file order (as in the original
-        # implementation), so that a seeded shuffle yields the same batches.
+        # Identity order = iteration order of a set built in file order; a seeded shuffle of it fixes the batches.
         label_set = set()
         for label in self.id2paths:
             label_set.add(label)

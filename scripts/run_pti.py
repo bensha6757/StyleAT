@@ -26,13 +26,13 @@ from boundstyle.latents import load_latent  # noqa: E402
 
 
 def pivot_files(steps):
-    """Pivot files tried for each image, in order (as in the original PTI coach)."""
+    """Pivot files tried for each image, in order."""
     return list(dict.fromkeys(['505_init_w.pt', f'{steps}_init_w.pt']))
 
 
 class AlignedImages(Dataset):
     """Aligned 1024 px images with an optimised pivot.  With ``batch_size``, the list is padded with
-    random repeats to a multiple of it (as in the original implementation)."""
+    random repeats to a multiple of it."""
 
     def __init__(self, aligned_dir, latents_dir, steps, batch_size=None):
         files = sorted(glob.glob(os.path.join(aligned_dir, '*.jpeg')))
@@ -41,7 +41,7 @@ class AlignedImages(Dataset):
         names = pivot_files(steps)
         self.items = [(k, f) for k, f in self.items
                       if any(os.path.exists(os.path.join(latents_dir, k, n)) for n in names)]
-        self.items.sort()  # (key, path), as the original dataset sorted (name, path) tuples
+        self.items.sort()  # by (key, path)
         if batch_size:
             self.items += random.choices(self.items, k=-len(self.items) % batch_size)
         self.tf = transforms.Compose([transforms.ToTensor(), transforms.Normalize([0.5] * 3, [0.5] * 3)])
@@ -64,7 +64,8 @@ def main():
     ap.add_argument('--latent_steps', type=int, default=505, help='which {N}_init_w.pt pivots to use')
     ap.add_argument('--batch_size', type=int, default=3, help='per GPU')
     ap.add_argument('--save_every', type=int, default=50)
-    ap.add_argument('--resume', default=None, help='generator checkpoint to continue from')
+    ap.add_argument('--resume', default=None, help='generator checkpoint to continue from (the Adam state is not saved, '
+                    'so a resumed run is not identical to an uninterrupted one)')
     ap.add_argument('--resume_step', type=int, default=0)
     ap.add_argument('--sg3_pkl', default=os.path.join(paths.REPO_ROOT, 'pretrained_models',
                                                       'stylegan3-r-ffhq-1024x1024.pkl'))

@@ -36,7 +36,8 @@ def main():
     ap.add_argument('--set', nargs='*', default=[], metavar='KEY=VALUE', help='override config entries')
     ap.add_argument('--seed', type=int, default=None)
     ap.add_argument('--no_validation', action='store_true', help='skip the half-epoch LFW validation')
-    ap.add_argument('--resume', default=None, help='checkpoint written by a previous run (e.g. last_checkpoint.pt)')
+    ap.add_argument('--resume', default=None, help='checkpoint written by a previous run (e.g. runs/r1/Epoch_3.pt); training continues '
+                    'after the last epoch it completed')
     args = ap.parse_args()
 
     with open(args.config) as f:

@@ -1,7 +1,7 @@
 """Convert a PTI generator saved as a whole pickled module into the release state-dict format,
 and check that both produce identical images.
 
-    python scripts/convert_generator.py --src model_tst_multi_id_350.pt --dst generators/lfw_test.pt
+    python scripts/convert_generator.py --src old_pti_generator.pt --dst work/generators/lfw_test.pt
 """
 import argparse
 import os

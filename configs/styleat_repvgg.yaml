@@ -16,7 +16,7 @@ sg3_pkl: pretrained_models/stylegan3-r-ffhq-1024x1024.pkl
 epochs: 8
 anneal_epochs: 3            # cosine annealing length (then constant at 0.1 * lr)
 warmup_steps: 0
-batch_size_per_gpu: 4       # the paper used 8 GPUs -> 32 pairs per step
+batch_size_per_gpu: 4       # trained on 8 GPUs -> 32 pairs per step
 lr: 0.001
 momentum: 0.9
 weight_decay: 0.0001

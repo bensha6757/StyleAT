@@ -12,9 +12,8 @@ def pixel_pgd(model, anchor, positive, eps, steps):
     """Random-start PGD that lowers cos(f(x_adv), f(positive)), within an L-inf ball around ``anchor``.
 
     Images (and ``eps``) are in the FR-normalised space ``(x - 127.5) / 128``, so ``eps=0.0941``
-    corresponds to ~12/255 in pixel units.  The step size is ``eps / steps``.
-    Note: as in the training runs behind the released checkpoints, the ball is centred on the
-    *clean* anchor image (not on its BoundStyle edit).
+    corresponds to ~12/255 in pixel units.  The step size is ``eps / steps``.  The ball is centred on the
+    clean anchor image.
     """
     alpha = eps / steps
     x = anchor.detach()

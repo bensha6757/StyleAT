@@ -57,8 +57,7 @@ def test_schedule_cosine_then_floor_without_warmup():
     T = 100
     seq = lrs(warmup_cosine_then_constant(opt, 0, T), opt, 250)
     assert seq[0] == pytest.approx(1e-3) and seq[1] == pytest.approx(1e-3)
-    # The SequentialLR hand-over at milestone 0 delays the cosine by one step (as in the original
-    # schedule): step t uses the cosine value of t - 1.
+    # The SequentialLR hand-over at milestone 0 delays the cosine by one step: step t uses the cosine value of t - 1.
     for t in (10, 50, 90):
         expected = 1e-4 + (1e-3 - 1e-4) * (1 + math.cos(math.pi * (t - 1) / T)) / 2
         assert seq[t] == pytest.approx(expected, rel=1e-6)

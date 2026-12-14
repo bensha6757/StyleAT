@@ -1,6 +1,6 @@
 """Pivotal Tuning (PTI) of a single generator for a whole set of images ("multi-id" PTI).
 
-Port of PTI's ``MultiIDCoach`` (https://github.com/danielroich/PTI, MIT) as used for the paper:
+Port of PTI's ``MultiIDCoach`` (https://github.com/danielroich/PTI, MIT):
 the W+ pivots are fixed (pre-computed by ``scripts/optimize_latents.py``) and the generator is
 fine-tuned with L2 + LPIPS(AlexNet) reconstruction losses; no locality regulariser.
 One generator is tuned per data split (train / validation / test).

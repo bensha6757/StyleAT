@@ -34,7 +34,7 @@ def main():
     ap.add_argument('--crops_root', required=True)
     ap.add_argument('--model', required=True, help='NAME[:TYPE]=WEIGHTS')
     ap.add_argument('--thresholds', default=os.path.join(paths.DATA_DIR, 'thresholds.yaml'))
-    ap.add_argument('--batch_size', type=int, default=128, help='pairs per forward pass (the original used 128)')
+    ap.add_argument('--batch_size', type=int, default=128, help='pairs per forward pass')
     args = ap.parse_args()
 
     name, weights = args.model.split('=', 1)

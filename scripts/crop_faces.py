@@ -1,14 +1,14 @@
 """Detect, align and crop faces for the face-recognition models (FaceX-Zoo ArcFace crop).
 
-    python scripts/crop_faces.py --images_root LFW --image_list data/lfw/images.txt \
-        --out_dir crops/lfw --size 112            # use --size 224 for SwinTransformer
+    python scripts/crop_faces.py --images_root datasets/lfw --image_list work/lists/lfw/all.txt \
+        --out_dir crops/lfw/112 --size 112            # use --size 224 for SwinTransformer
 
 ``image_list`` holds paths relative to ``images_root`` (``Person/Person_0001.jpg``), one per line.
 Images in which no face is found are listed in ``{out_dir}/failed.txt``.
 
 ``--landmarks_file`` (e.g. ``data/lfw/landmarks_112.txt``) gives precomputed 106-point landmarks
 (``Person/Person_0001.jpg x1 y1 ... x106 y106`` per line); listed images are cropped with them instead of
-running the detector. The files in ``data/`` reproduce the paper's evaluation crops exactly.
+running the detector. With the files in ``data/`` the crops match the released evaluation crops exactly.
 """
 import argparse
 import json

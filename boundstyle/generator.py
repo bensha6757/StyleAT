@@ -58,8 +58,7 @@ def maybe_parallel(G):
 def synthesize(G, ws):
     """Render W+ codes.  Returns (uint8 HWC numpy RGB images, float CHW tensor in pixel units).
 
-    Note: the [-1, 1] -> pixel mapping is ``x * 127.5 + 128`` (clamped to [0, 255]); this is
-    exactly the mapping used to produce the paper's results, so it is kept as is.
+    The [-1, 1] -> pixel mapping is ``x * 127.5 + 128`` (clamped to [0, 255]).
     """
     img = G.synthesis(ws, noise_mode='const', force_fp32=True)
     np_imgs = (img.permute(0, 2, 3, 1) * 127.5 + 128.0).clamp(0, 255).to(torch.uint8).detach().cpu().numpy()

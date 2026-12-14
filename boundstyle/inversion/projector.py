@@ -29,8 +29,7 @@ def project(G, targets, vgg16, *, device, num_steps=505, w_avg_samples=600, init
             lr_rampup_length=0.05, noise_ramp_length=0.75, regularize_noise_weight=1e5):
     """Project targets ([N, 3, 1024, 1024], range [0, 255]) into W+.
 
-    ``adam_lr`` is only the optimiser's nominal learning rate: as in the original projector,
-    the actual learning rate is overwritten at every step by the ramp built on
+    ``adam_lr`` is only the optimiser's nominal learning rate: the actual learning rate is overwritten at every step by the ramp built on
     ``initial_learning_rate``.
     Returns W+ codes of shape [N, num_ws, w_dim].
     """

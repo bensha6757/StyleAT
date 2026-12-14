@@ -26,7 +26,7 @@ def _images(pairs_file):
 
 @pytest.mark.parametrize('ds,pairs,size,missing_ok', [
     ('lfw', ['test_pairs.txt', 'val_pairs.txt'], 112, 0),
-    ('lfw', ['test_pairs.txt', 'val_pairs.txt'], 224, 8),   # 8 paper crops whose landmarks were not kept
+    ('lfw', ['test_pairs.txt', 'val_pairs.txt'], 224, 8),   # 8 crops without stored landmarks
     ('vggface', ['test_pairs.txt'], 112, 0),
     ('vggface', ['test_pairs.txt'], 224, 0),
 ])

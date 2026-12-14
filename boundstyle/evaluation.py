@@ -12,7 +12,7 @@ from boundstyle.fr_models import extract_features
 from boundstyle.latents import load_latent
 from boundstyle.metrics import threshold_at_fpr
 
-# Latent files tried for evaluation images, in order (as in the original evaluation code).
+# Latent files tried for evaluation images, in order.
 EVAL_LATENT_FILES = ['505_init_w.pt', '150_init_w.pt']
 
 
@@ -31,8 +31,8 @@ class _Images(Dataset):
 def calibrate_thresholds(model, pairs_file, crops_root, fpr_targets=(0.01, 0.001), batch_size=2048, device='cuda'):
     """Thresholds at the given FPRs on LFW's 6,000 pairs (10 folds of 600).
 
-    ``batch_size`` 2048 matches FaceX-Zoo's ``test_lfw`` (used by the original training validation): the
-    batch size changes the cuDNN kernels and hence the features in the last bits, so it is kept identical."""
+    ``batch_size`` 2048 matches FaceX-Zoo's ``test_lfw``.  The batch size changes the cuDNN kernels and hence
+    the last bits of the features, so a different value can move the thresholds very slightly."""
     pairs = parse_lfw_pairs(pairs_file)
     names = sorted({n for p in pairs for n in p[:2]})
     feats = {}
@@ -75,9 +75,9 @@ def attack_batch(attack, load_latent_fn, images1, names1, keys):
 def pair_features(model, images1, images2):
     """Features of both sides of a batch of pairs, computed in ONE forward pass on [images1; images2].
 
-    The original evaluation stacked the two halves into a single batch; separate passes pick different
-    cuDNN kernels and change cosines by ~1e-4, which can flip pairs that sit at a threshold.
-    Features are left unnormalised (the cosine does not need it), again as in the original.
+    Both halves are stacked into a single batch: separate passes pick different cuDNN kernels and
+    change cosines by ~1e-4, which can flip pairs that sit at a threshold.
+    Features are left unnormalised (the cosine does not need it).
     """
     f = extract_features(model, torch.cat((images1, images2), dim=0), normalize=False)
     return f[:len(images1)], f[len(images1):]

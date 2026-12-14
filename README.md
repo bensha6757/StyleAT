@@ -1,6 +1,6 @@
 # BoundStyle & StyleAT
 
-Official code for **"StyleAT: Defending Face Recognition Against Semantic Attacks"**, Ben Shapira, Roi Cohen, Shang-Tse Chen and Mahmood Sharif (BMVC 2026).
+Official code for **"StyleAT: Defending Face Recognition Against Semantic Attacks"**, Ben Shapira, Roi Cohen, Shang-Tse Chen and Mahmood Sharif (BMVC 2026). Paper: [arXiv:2609.23596](https://arxiv.org/abs/2609.23596).
 
 * **BoundStyle**: a tunable semantic attack on face recognition (FR). It edits a face by perturbing its
   inverted StyleGAN3 latent within an L2 ball of radius β, using gradients from the FR model.
@@ -14,17 +14,18 @@ Official code for **"StyleAT: Defending Face Recognition Against Semantic Attack
 ## 1. Installation
 
 ```bash
-git clone https://github.com/bensha6757/StyleAT.git boundstyle-styleat && cd boundstyle-styleat
+git clone https://github.com/bensha6757/StyleAT.git && cd StyleAT
 conda create -n boundstyle python=3.9 -y && conda activate boundstyle
 pip install -r requirements.txt
 ```
 
 A CUDA toolkit (`nvcc`) and `ninja` are required: StyleGAN3 compiles its custom CUDA kernels the first time it runs
-(they are cached in `~/.cache/torch_extensions`).
+(PyTorch caches the build in your home directory, under `~/.cache/torch_extensions`; set `TORCH_EXTENSIONS_DIR` to change it).
 All scripts run from the repository root. No installation of the package itself is needed.
 
-**Compiler compatibility.** CUDA ≤ 12.3 cannot compile against gcc 13 or glibc ≥ 2.38 (for example Ubuntu 24.04);
-the build fails with `identifier "_Float32" is undefined`. If you hit this, point nvcc at an older gcc, for example one from conda-forge:
+**Compiler compatibility.** CUDA ≤ 12.3 does not support gcc 13, the default on Ubuntu 24.04; the build stops with
+`unsupported GNU version! gcc versions later than 12 are not supported`. If you hit this, point nvcc at an older gcc,
+for example one from conda-forge:
 ```bash
 conda create -y -p ./gcc11 -c conda-forge gxx_linux-64=11
 export NVCC_PREPEND_FLAGS="-ccbin $PWD/gcc11/bin/x86_64-conda-linux-gnu-g++"
@@ -242,7 +243,7 @@ python scripts/train_styleat.py --config configs/styleat_repvgg.yaml
 ```
 Edit the paths in the config or override them, e.g. `--set train_crops=/data/msceleb/112 out_dir=runs/r1`. The paper ran
 8 epochs on 8 GPUs with 4 pairs per GPU, about 4 days per backbone. Each run writes `Epoch_{e}.pt`, plus `last_checkpoint.pt`
-before every half-epoch validation and `best_checkpoint_lfw.pt` whenever validation robust accuracy improves. The released ResNet
+before every half-epoch validation and `best_checkpoint_lfw.pt` whenever validation robust accuracy improves (from the second epoch on). The released ResNet
 model is `Epoch_7.pt` (the end of training) and the released RepVGG model is `best_checkpoint_lfw.pt` (selected after the first epoch). Use `--no_validation` to skip validation
 (it attacks 462 pairs with T=30 every half epoch).
 

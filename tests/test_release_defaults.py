@@ -42,7 +42,7 @@ def test_lookup_order(tmp_path):
         released_generator('t', 'X', generators_file=str(table))
 
 
-def test_paper_generator_choices():
+def test_released_generator_choices():
     for a in MODELS:
         for e in MODELS:
             assert gen('lfw', a, e) == 'lfw_test.pt'

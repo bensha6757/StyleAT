@@ -8,7 +8,7 @@ def threshold_at_fpr(scores, labels, folds, fpr_targets=(0.01, 0.001)):
 
     For every candidate threshold (every unique score, descending) the FPR/TPR are computed
     per fold and averaged over folds; for each target FPR the threshold whose averaged FPR is
-    closest to the target is returned.  This is the procedure used for the paper.
+    closest to the target is returned.
 
     Returns a list of dicts: ``{'fpr_threshold', 'threshold', 'fpr', 'tpr'}``.
     """

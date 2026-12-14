@@ -80,6 +80,7 @@ def test_random_init_is_inside_the_ball_and_zero_init_is_zero():
     norms = d.flatten(1).norm(dim=1)
     assert (norms <= 2.0 + 1e-6).all() and (norms > 0).all()
     _, d0 = make_attack(steps=0, random_init=False)(lat, clean, names)
+    assert d0.shape == lat.shape  # zero start spans all W+ layers
     assert torch.equal(d0, torch.zeros_like(d0))
 
 

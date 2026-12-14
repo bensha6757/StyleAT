@@ -6,7 +6,7 @@ from boundstyle import paths
 
 from facexzoo_backbones.backbone_def import BackboneFactory  # noqa: E402  (needs paths)
 
-# Names used in the paper -> FaceX-Zoo backbone type in backbone_conf.yaml.
+# Model name -> FaceX-Zoo backbone type in backbone_conf.yaml.
 BACKBONE_TYPES = {
     'ResNet': 'ResNet',
     'RepVGG': 'RepVGG',

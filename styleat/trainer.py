@@ -1,4 +1,4 @@
-"""StyleAT training loop (Alg. 1 of the paper, as used to train the released checkpoints).
+"""StyleAT training loop (Alg. 1 of the paper).
 
 Per mini-batch of positive pairs (x, x+):
   1. x_sem = BoundStyle(x)            T steps, ||delta||_2 <= beta in W, against the current model
@@ -6,7 +6,7 @@ Per mini-batch of positive pairs (x, x+):
   3. L = l_clean * Triplet(x, x+) + l_sem * Triplet(x_sem, x+) + l_pix * Triplet(x_pix, x+)
      (cosine distance, margin 2.5, batch-hardest negatives)
 
-Implementation notes (kept identical to the runs behind the released checkpoints):
+Implementation notes:
   * The model is in ``eval()`` mode for all forward passes: BatchNorm statistics and dropout are
     frozen and only the weights are fine-tuned.
   * A batch in which a BoundStyle-generated face cannot be detected is skipped.
@@ -15,8 +15,9 @@ Implementation notes (kept identical to the runs behind the released checkpoints
     written before each validation and ``best_checkpoint_lfw.pt`` whenever robust accuracy improves
     (from the second epoch on).  ``Epoch_{e}.pt`` is written at the end of every epoch.
   * ``resume`` restores weights and optimizer state, fast-forwards the LR schedule and reads the best
-    validation accuracy from ``best_checkpoint_lfw.pt``.  (The original script restarted the schedule and
-    lost the best accuracy on resume; neither released model was trained with a resume.)
+    validation accuracy from ``best_checkpoint_lfw.pt``.  A checkpoint's ``epoch`` is the last epoch it
+    has completed, so training continues with the epoch after it (a ``last_checkpoint.pt`` written in
+    the middle of an epoch repeats that epoch from its start).
 """
 import csv
 import os
@@ -40,8 +41,8 @@ from styleat.schedule import warmup_cosine_then_constant
 
 
 def make_val_set(crops, pairs_file, batch_size):
-    """Validation pairs, padded with random repeats to a multiple of the batch size as in the original
-    training code (the repeats count towards the validation accuracy that selects the best checkpoint)."""
+    """Validation pairs, padded with random repeats to a multiple of the batch size (the repeats are
+    included in the validation accuracy that selects the best checkpoint)."""
     ds = PairsDataset(crops, pairs_file)
     ds.pairs += random.choices(ds.pairs, k=-len(ds.pairs) % batch_size)
     return ds
@@ -152,9 +153,9 @@ class StyleATTrainer:
 
     # ---------------------------------------------------------------- loop
     def resume(self, checkpoint_path):
-        """Continue from a checkpoint written by this trainer (``last_checkpoint.pt`` / ``Epoch_{e}.pt``):
-        weights and optimizer state are restored and training restarts at the next epoch, with the learning
-        rate schedule fast-forwarded accordingly.  Returns the epoch to start from."""
+        """Continue from a checkpoint written by this trainer (``Epoch_{e}.pt`` / ``last_checkpoint.pt``):
+        weights and optimizer state are restored and training restarts after the last completed epoch, with
+        the learning rate schedule fast-forwarded accordingly.  Returns the epoch to start from."""
         ck = torch.load(checkpoint_path, map_location='cpu')
         self.model.module.load_state_dict(ck['state_dict'])
         # the saved optimizer state carries the learning rate of the moment it was written; the (fresh)
@@ -170,6 +171,9 @@ class StyleATTrainer:
         if os.path.isfile(best):
             self.best = torch.load(best, map_location='cpu').get('best_val_accuracy', 0.0)
         print(f'resumed from {checkpoint_path}: starting at epoch {start}, best val accuracy {self.best:.2f}')
+        if ck.get('iter', 0):
+            print(f'note: this checkpoint was written at iteration {ck["iter"]} of epoch {start}, which is repeated '
+                  f'from its start; resume from Epoch_{{e}}.pt to continue exactly')
         return start
 
     def fit(self, start_epoch=0):
@@ -183,7 +187,7 @@ class StyleATTrainer:
             for it, (img1, img2, names, labels) in enumerate(self.loader):
                 if self.val is not None and it % eval_every == 0:
                     if not (epoch == 0 and it == 0):
-                        self.save('last_checkpoint.pt', epoch)
+                        self.save('last_checkpoint.pt', epoch - 1, {'iter': it})  # epoch - 1: last completed
                     acc, th1, th2 = self.validate()
                     self.thresholds = [th1, th2]
                     if epoch != 0 and acc > self.best:

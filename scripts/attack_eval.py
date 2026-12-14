@@ -1,10 +1,10 @@
 """Run BoundStyle against a face-recognition model and report robust accuracy (TPR at a fixed FPR).
 
-White-box example (paper setting: T=30, alpha=beta):
+White-box example (T=30 and alpha=beta are the defaults):
 
     python scripts/attack_eval.py --target ResNet --target_weights models/Resnet152/Resnet152-irse.pt \
         --pairs_file data/lfw/test_pairs.txt --crops_root crops/lfw/112 \
-        --latents_dir work/latents --generator generators/lfw_test.pt \
+        --latents_dir work/latents --generator work/generators/lfw_test_pti_350.pt \
         --beta 3.0 --out_dir results/lfw/ResNet/beta_3_0 --save_images
 
 With the released artefacts, ``--dataset lfw`` (or ``vggface``) replaces ``--pairs_file``, ``--latents_dir`` and
@@ -14,7 +14,7 @@ With the released artefacts, ``--dataset lfw`` (or ``vggface``) replaces ``--pai
         --crops_root crops/lfw/112 --beta 3.0 --out_dir results/lfw/ResNet/beta_3_0
 
 Adversarial training checkpoints are evaluated the same way, e.g.
-``--target StyleAT-ResNet --target_backbone ResNet --target_weights checkpoints/styleat_resnet.pt``.
+``--target StyleAT-ResNet --target_backbone ResNet --target_weights release/checkpoints/styleat_resnet.pt``.
 Transferability: add ``--eval NAME=WEIGHTS ...`` (backbone inferred from NAME, or ``NAME:TYPE=WEIGHTS``).
 
 Pairs whose attacked image no longer contains a detectable face are excluded from the
@@ -50,8 +50,11 @@ def parse_eval_spec(spec):
     name, weights = spec.split('=', 1)
     if ':' in name:
         name, backbone = name.split(':', 1)
-    else:
+    elif name in BACKBONE_TYPES:
         backbone = BACKBONE_TYPES[name]
+    else:
+        raise SystemExit(f'--eval {spec}: unknown model name {name!r}; give its backbone type as NAME:TYPE=WEIGHTS '
+                         f'(types: {", ".join(sorted(set(BACKBONE_TYPES.values())))})')
     return name, backbone, weights
 
 
@@ -106,7 +109,7 @@ def main():
     ap.add_argument('--beta', type=float, default=3.0, help='L2 bound of the W-space edit')
     ap.add_argument('--alpha', type=float, default=None, help='step size (default: beta)')
     ap.add_argument('--steps', type=int, default=30)
-    ap.add_argument('--zero_init', action='store_true', help='start from delta=0 instead of a random point')
+    ap.add_argument('--zero_init', action='store_true', help='start from delta=0 (of shape [16, 512], i.e. per W+ layer) instead of a random point in W')
     ap.add_argument('--clean', action='store_true', help='no attack: clean accuracy only')
     ap.add_argument('--batch_size', type=int, default=7, help='per GPU')
     ap.add_argument('--thresholds', default=os.path.join(paths.DATA_DIR, 'thresholds.yaml'))
@@ -133,7 +136,14 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     device = torch.device('cuda:0')
     thresholds = load_thresholds(args.thresholds)
+    names = [args.target] + [s.split('=', 1)[0].split(':', 1)[0] for s in args.eval]
+    missing = [n for n in names if n not in thresholds]
+    if missing:  # checked up front: the thresholds are only needed after the (long) attack
+        ap.error(f'no thresholds for {", ".join(missing)} in {args.thresholds}; calibrate them with '
+                 f'scripts/calibrate_thresholds.py and add them there')
 
+    if args.target_backbone is None and args.target not in BACKBONE_TYPES:
+        ap.error(f'unknown --target {args.target!r}: pass its backbone type with --target_backbone')
     backbone = args.target_backbone or BACKBONE_TYPES[args.target]
     target = load_fr_model(backbone, args.target_weights, device=device)
     eval_models = {args.target: (target, backbone)}

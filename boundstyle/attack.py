@@ -7,7 +7,8 @@ searches for a perturbation ``delta`` with ``||delta||_2 <= beta`` that minimise
 
 where G is the (PTI-tuned) generator, C the face crop/alignment and F the face-recognition
 model.  ``delta`` has shape [B, 1, 512] and is broadcast over all 16 style layers, i.e. the
-edit lives in W.  Optimisation (Alg. 1 in the paper):
+edit lives in W.  (With ``random_init=False`` the search starts from ``delta = 0`` of the latent's
+shape [B, 16, 512], so that variant edits each W+ layer separately.)  Optimisation (Alg. 1 in the paper):
 
     delta_0 ~ uniform radius in [0, beta] along a random unit direction
     repeat T times:
@@ -72,9 +73,10 @@ class BoundStyleAttack:
             images = (images - FR_MEAN) / FR_STD
         return extract_features(self.fr_model, images)
 
-    def init_delta(self, batch):
+    def init_delta(self, latents):
+        batch = latents.shape[0]
         if not self.random_init:
-            return torch.zeros(batch, 1, self.w_dim, device=self.device)
+            return torch.zeros_like(latents, device=self.device)
         direction = torch.randn((batch, 1, self.w_dim))
         direction = direction / torch.norm(direction, p=2, dim=(1, 2), keepdim=True)
         magnitude = self.beta * torch.rand(batch, 1, 1)
@@ -108,7 +110,7 @@ class BoundStyleAttack:
         """
         start = time.perf_counter()
         target_feats = self.features(clean_images, already_normalized=True)
-        delta = self.init_delta(latents.shape[0])
+        delta = self.init_delta(latents)
         step = 0
         while True:
             if self.wall_clock_limit_s is not None:

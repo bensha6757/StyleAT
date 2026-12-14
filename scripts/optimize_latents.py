@@ -4,7 +4,7 @@ For every image: FFHQ-align it with dlib (1024x1024, cached as JPEG in ``--align
 same aligned images are the PTI targets), then run the LPIPS projector starting from its e4e
 latent.  Results: ``{out_dir}/{stem}/{steps}_init_w.pt`` ([1, 16, 512]).
 
-    python scripts/optimize_latents.py --images_root LFW --image_list lists/lfw_attack_images.txt \
+    python scripts/optimize_latents.py --images_root datasets/lfw --image_list work/lists/lfw/attacked.txt \
         --e4e_dir work/e4e/lfw --aligned_dir work/aligned/lfw --out_dir work/latents
 """
 import argparse

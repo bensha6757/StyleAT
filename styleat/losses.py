@@ -31,7 +31,7 @@ def hardest_negative_triplets(embeddings, labels, margin):
             hardest = int(np.argmax(values))
             if values[hardest] > 0:
                 triplets.append([anchor_positive[0], anchor_positive[1], negatives[hardest]])
-    if not triplets:  # degenerate batch: fall back to an arbitrary triplet (as in the original code)
+    if not triplets:  # degenerate batch: fall back to an arbitrary triplet
         triplets.append([anchor_positive[0], anchor_positive[1], negatives[0]])
     return torch.LongTensor(np.array(triplets))
 
@@ -39,7 +39,7 @@ def hardest_negative_triplets(embeddings, labels, margin):
 class HardestNegativeTripletLoss(torch.nn.Module):
     """mean over mined triplets of relu(d(a, p) - d(a, n) + margin), cosine distance.
 
-    With the paper's margin (2.5 > max cosine-distance gap of 2) every pair yields a triplet,
+    With the default margin (2.5 > max cosine-distance gap of 2) every pair yields a triplet,
     so this is the mean over all anchor-positive pairs with their hardest in-batch negative.
     """
 

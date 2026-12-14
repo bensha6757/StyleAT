@@ -5,7 +5,7 @@ from boundstyle.metrics import threshold_at_fpr, accuracy, load_thresholds
 
 
 def reference_threshold_at_fpr(scores, labels, folds, fpr_targets):
-    """Literal re-implementation of the original per-threshold confusion-matrix loop."""
+    """Straightforward per-threshold confusion-matrix loop."""
     scores, labels, folds = np.asarray(scores, np.float32), np.asarray(labels), np.asarray(folds)
     thresholds = sorted(np.unique(scores), reverse=True)
     fprs, tprs = [], []

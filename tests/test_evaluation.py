@@ -21,7 +21,7 @@ def test_pair_features_single_forward_pass():
     model = _Recorder().eval()
     a, b = torch.randn(5, 3, 8, 8), torch.randn(5, 3, 8, 8)
     fa, fb = pair_features(model, a, b)
-    assert model.calls == [10]  # both halves in ONE batch, as in the original evaluation
+    assert model.calls == [10]  # both halves in ONE batch
     ref = model.lin(torch.cat((a, b)).flatten(1))
     assert torch.equal(fa, ref[:5]) and torch.equal(fb, ref[5:])
 

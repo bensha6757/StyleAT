@@ -75,7 +75,7 @@ def augment(image):
 def fr_transform(image_bgr, apply_random_augmentations=False, normalize=True):
     if apply_random_augmentations:
         image_bgr = augment(image_bgr)
-    if image_bgr.ndim == 2:  # grayscale after augmentation: replicate into channel 0 only (as in training)
+    if image_bgr.ndim == 2:  # grayscale after augmentation: only channel 0 is filled
         img_size = image_bgr.shape[0]
         out = np.zeros([3, img_size, img_size], np.float32)
         out[0] = (image_bgr - FR_MEAN) / FR_STD
